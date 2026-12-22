@@ -8,7 +8,7 @@
  * Security:
  * - POST only (prevent caching)
  * - Parsedown SafeMode enabled (escapes inline HTML)
- * - XSS sanitization (removes javascript: URLs and on* attributes)
+ * - Rendered HTML is returned unchanged; the editor filters it before display
  * - JSON response only
  *
  * Request:
@@ -19,39 +19,6 @@
  * Response:
  * {"success": true, "html": "<h1>Hello</h1>\n<p>World</p>"}
  */
-
-/**
- * Sanitize HTML to prevent XSS attacks
- *
- * IMPORTANT: This function is defined FIRST, before any code execution,
- * to ensure it's available when called later in the script.
- *
- * @param string $html HTML to sanitize
- * @return string Sanitized HTML
- */
-if (!function_exists('markdownPreviewSanitizeHtml')) {
-    function markdownPreviewSanitizeHtml($html) {
-    // Remove javascript: URLs (including URL-encoded variants)
-    $html = preg_replace('/(<[^>]+\s)(href|src)\s*=\s*["\']?\s*javascript:/i', '$1data-blocked-$2="', $html);
-    $html = preg_replace('/(<[^>]+\s)(href|src)\s*=\s*["\']?\s*data:/i', '$1data-blocked-$2="', $html);
-
-    // Remove on* event attributes (onclick, onload, onerror, etc.)
-    // Run multiple times to catch all attributes in same tag
-    do {
-        $before = $html;
-        $html = preg_replace('/(<[^>]+\s)on\w+\s*=\s*["\'][^"\']*["\']/i', '$1', $html);
-        $html = preg_replace('/(<[^>]+\s)on\w+\s*=\s*[^\s>]+/i', '$1', $html);
-    } while ($before !== $html);
-
-    // Remove style attributes with expression() (IE-specific XSS)
-    $html = preg_replace('/(<[^>]+\s)style\s*=\s*["\'][^"\']*expression\s*\([^"\']*["\']/i', '$1', $html);
-
-    // Remove any remaining script tags (defense in depth - Parsedown SafeMode should already handle this)
-    $html = preg_replace('/<script[^>]*>.*?<\/script>/is', '', $html);
-
-    return $html;
-    }
-}
 
 // Catch fatal errors and convert to JSON response
 set_error_handler(function($errno, $errstr, $errfile, $errline) {
@@ -125,13 +92,10 @@ require_once $autoload_file;
 try {
     // Initialize Parsedown with SafeMode
     $parsedown = new Parsedown();
-    $parsedown->setSafeMode(true); // CRITICAL: XSS Prevention Layer 1
+    $parsedown->setSafeMode(true); // Escapes raw HTML and unsafe URLs; the editor filters the result again
 
     // Convert Markdown to HTML
     $html = $parsedown->text($markdown);
-
-    // CRITICAL: Layer 2 - XSS sanitization
-    $html = markdownPreviewSanitizeHtml($html);
 
     // Return JSON response
     header('Content-Type: application/json');

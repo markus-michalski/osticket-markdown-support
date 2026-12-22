@@ -87,8 +87,8 @@ class MarkdownPreviewApiTest extends TestCase
         $this->assertTrue($response['data']['success']);
 
         // Parsedown SafeMode should escape the script tag
-        $this->assertStringNotContainsString('<script>', $response['data']['html']);
-        $this->assertStringNotContainsString('alert(', $response['data']['html']);
+        $this->assertStringNotContainsString('<script', $response['data']['html']);
+        $this->assertStringContainsString('&lt;script&gt;', $response['data']['html']);
     }
 
     /**
@@ -104,8 +104,8 @@ class MarkdownPreviewApiTest extends TestCase
         $this->assertTrue($response['data']['success']);
 
         // javascript: URL should be removed/blocked
-        $this->assertStringNotContainsString('javascript:', $response['data']['html']);
-        $this->assertStringNotContainsString('alert(', $response['data']['html']);
+        $href = $this->firstElement($response['data']['html'], 'a')->getAttribute('href');
+        $this->assertStringStartsNotWith('javascript:', $href);
     }
 
     /**
@@ -120,9 +120,9 @@ class MarkdownPreviewApiTest extends TestCase
         $this->assertEquals(200, $response['status']);
         $this->assertTrue($response['data']['success']);
 
-        // onerror attribute should be removed
-        $this->assertStringNotContainsString('onerror=', $response['data']['html']);
-        $this->assertStringNotContainsString('alert(', $response['data']['html']);
+        // Raw HTML is shown as text
+        $this->assertStringNotContainsString('<img', $response['data']['html']);
+        $this->assertStringContainsString('&lt;img', $response['data']['html']);
     }
 
     /**
@@ -170,7 +170,50 @@ class MarkdownPreviewApiTest extends TestCase
     }
 
     /**
-     * Helper: Make simulated API request
+     * Test: Rendered elements only carry the attributes Markdown defines
+     *
+     * @dataProvider attributeProvider
+     */
+    public function testRenderedElementsKeepTheirAttributes(string $markdown, string $tag, array $expected)
+    {
+        $response = $this->makeApiRequest('POST', ['markdown' => $markdown]);
+
+        $attributes = [];
+        foreach ($this->firstElement($response['data']['html'], $tag)->attributes as $attribute) {
+            $attributes[$attribute->name] = $attribute->value;
+        }
+
+        $this->assertSame($expected, $attributes);
+    }
+
+    public static function attributeProvider(): array
+    {
+        return [
+            'image' => [
+                '![a onx=b](http://x "one onx=c two")',
+                'img',
+                ['src' => 'http://x', 'alt' => 'a onx=b', 'title' => 'one onx=c two'],
+            ],
+            'link' => [
+                '[text](http://x "a onx=b style=c")',
+                'a',
+                ['href' => 'http://x', 'title' => 'a onx=b style=c'],
+            ],
+        ];
+    }
+
+    private function firstElement(string $html, string $tag): \DOMElement
+    {
+        $document = new \DOMDocument();
+        $document->loadHTML('<?xml encoding="UTF-8">' . $html, LIBXML_NOERROR);
+        $element = $document->getElementsByTagName($tag)->item(0);
+        $this->assertInstanceOf(\DOMElement::class, $element, "No <$tag> in: $html");
+
+        return $element;
+    }
+
+    /**
+     * Helper: Run the endpoint in a separate process
      *
      * @param string $method HTTP method
      * @param array $data Request data
@@ -178,85 +221,19 @@ class MarkdownPreviewApiTest extends TestCase
      */
     private function makeApiRequest(string $method, array $data): array
     {
-        // Simulate HTTP request by setting $_SERVER and capturing output
-        $_SERVER['REQUEST_METHOD'] = $method;
-        $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
-        $_SERVER['HTTP_USER_AGENT'] = 'PHPUnit Test';
+        $process = proc_open(
+            [PHP_BINARY, __DIR__ . '/../Support/preview-endpoint.php', $method],
+            [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']],
+            $pipes
+        );
+        fwrite($pipes[0], json_encode($data));
+        fclose($pipes[0]);
+        $output = stream_get_contents($pipes[1]);
+        $status = stream_get_contents($pipes[2]);
+        proc_close($process);
 
-        // Create temporary file to simulate php://input
-        $tempInput = tmpfile();
-        $tempInputPath = stream_get_meta_data($tempInput)['uri'];
-        file_put_contents($tempInputPath, json_encode($data));
+        $this->assertMatchesRegularExpression('/^\d{3}$/', $status, 'Endpoint failed: ' . $output);
 
-        // Mock php://input stream
-        stream_wrapper_unregister('php');
-        stream_wrapper_register('php', MockPhpInputStream::class);
-        MockPhpInputStream::$data = json_encode($data);
-
-        // Capture output
-        ob_start();
-        $httpStatus = 200;
-
-        try {
-            // Include API script (it will echo JSON response)
-            include $this->apiScript;
-        } catch (\Exception $e) {
-            // Capture any exceptions
-            $output = ob_get_clean();
-            $httpStatus = 500;
-            $output = json_encode(['success' => false, 'error' => $e->getMessage()]);
-        }
-
-        $output = ob_get_clean();
-
-        // Restore php:// stream wrapper
-        stream_wrapper_restore('php');
-
-        // Parse HTTP status from http_response_code() calls
-        // (This is simplified - in real API script, headers are set before output)
-        if (strpos($output, 'Method Not Allowed') !== false) {
-            $httpStatus = 405;
-        } elseif (strpos($output, 'markdown field required') !== false) {
-            $httpStatus = 400;
-        }
-
-        // Decode JSON response
-        $jsonData = json_decode($output, true);
-
-        return [
-            'status' => $httpStatus,
-            'data' => $jsonData ?: ['success' => false, 'error' => 'Invalid JSON response']
-        ];
-    }
-}
-
-/**
- * Mock class for php://input stream
- */
-class MockPhpInputStream
-{
-    public static $data = '';
-    private $position = 0;
-
-    public function stream_open($path, $mode, $options, &$opened_path)
-    {
-        return true;
-    }
-
-    public function stream_read($count)
-    {
-        $ret = substr(self::$data, $this->position, $count);
-        $this->position += strlen($ret);
-        return $ret;
-    }
-
-    public function stream_eof()
-    {
-        return $this->position >= strlen(self::$data);
-    }
-
-    public function stream_stat()
-    {
-        return [];
+        return ['status' => (int) $status, 'data' => json_decode($output, true)];
     }
 }

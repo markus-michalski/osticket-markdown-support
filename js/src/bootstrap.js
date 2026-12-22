@@ -51,7 +51,7 @@ function preventRedactorReInitialization() {
                 debugLog('Redactor was re-initialized! Destroying immediately...', 'DEBUG');
                 if (typeof $textarea.redactor === 'function') {
                     try {
-                        $textarea.redactor('core.destroy');
+                        $textarea.redactor('destroy');
                     } catch (e) {
                         // Silently ignore
                     }

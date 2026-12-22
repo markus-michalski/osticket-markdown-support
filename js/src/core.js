@@ -7,7 +7,7 @@
 import { $ } from './globals.js';
 import { debugLog } from './utils.js';
 import { createToolbar } from './toolbar.js';
-import { createPreview, setupLivePreview, renderPreview, togglePreview } from './preview.js';
+import { createPreview, setupLivePreview, renderPreview, renderForHtmlEditor, togglePreview } from './preview.js';
 import { createFormatSwitcherStandalone, createFormatSwitcher, ensureFormatField } from './format-switcher.js';
 import { destroyRedactor, restoreRedactor, setupRedactorProtection } from './redactor-bridge.js';
 import { setupImageUpload, teardownImageUploadHandlers, triggerImageFileDialog, showUploadError } from './image-upload.js';
@@ -46,6 +46,10 @@ export class MarkdownEditor {
         this.previewPane = null;
         this.debounceTimer = null;
         this.currentFormat = globalConfig.defaultFormat || 'markdown';
+        this.containsHtml = this.currentFormat === 'html';
+        this.formatSwitches = 0;
+        this.requestedFormat = this.currentFormat;
+        this.htmlEditorOpening = false;
 
         debugLog('Current format set to: ' + this.currentFormat, 'INFO');
         debugLog('Editor options', 'DEBUG', this.options);
@@ -61,7 +65,10 @@ export class MarkdownEditor {
 
         if (this.currentFormat !== 'html') {
             debugLog('Destroying Redactor (not HTML format)', 'DEBUG');
+            // osTicket fills rich text fields with HTML, for example from drafts
+            this.containsHtml = this.textarea.hasClass('richtext') && this.textarea.val().trim() !== '';
             this.destroyRedactor();
+            this.convertContentToMarkdown();
         } else {
             debugLog('Keeping Redactor (HTML format)', 'DEBUG');
         }
@@ -124,7 +131,7 @@ export class MarkdownEditor {
 
     // Redactor bridge
     destroyRedactor() { destroyRedactor(this); }
-    restoreRedactor() { restoreRedactor(this); }
+    restoreRedactor() { return restoreRedactor(this); }
     setupRedactorProtection() { setupRedactorProtection(this); }
 
     // Toolbar
@@ -163,12 +170,36 @@ export class MarkdownEditor {
 
     // -- Format switching (orchestrator) --
 
+    /**
+     * Compact editors are used for fields that osTicket always saves as HTML,
+     * for example signatures. Their HTML content is not converted.
+     */
+    convertContentToMarkdown() {
+        if (!this.containsHtml || this.options.compact) return;
+
+        this.textarea.val(this.htmlToMarkdown(this.textarea.val()));
+        this.containsHtml = false;
+    }
+
+    openHtmlEditor() {
+        this.htmlEditorOpening = true;
+        this.restoreRedactor().then(() => {
+            this.htmlEditorOpening = false;
+            this.switchFormat(this.requestedFormat);
+        });
+    }
+
     switchFormat(newFormat) {
         debugLog('Switching format from ' + this.currentFormat + ' to ' + newFormat, 'INFO');
 
+        // Redactor reads the textarea with a delay, so its content must not change until then
+        this.requestedFormat = newFormat;
+        if (this.htmlEditorOpening || newFormat === this.currentFormat) return;
+
         const oldFormat = this.currentFormat;
         this.currentFormat = newFormat;
-        this.container.attr('data-format', newFormat);
+        const switchId = ++this.formatSwitches;
+        if (this.container) this.container.attr('data-format', newFormat);
 
         if (this.formatField) {
             this.formatField.val(newFormat);
@@ -197,13 +228,27 @@ export class MarkdownEditor {
                 debugLog('Removed Markdown toolbar', 'DEBUG');
             }
 
-            this.restoreRedactor();
+            if (this.containsHtml) {
+                this.openHtmlEditor();
+            } else {
+                this.textarea.prop('readonly', true);
+                renderForHtmlEditor(this.textarea.val(), html => {
+                    // Another switch happened while the server was rendering
+                    if (switchId !== this.formatSwitches) return;
+
+                    this.textarea.prop('readonly', false).val(html);
+                    this.containsHtml = true;
+                    this.openHtmlEditor();
+                });
+            }
         } else if (newFormat === 'markdown') {
             debugLog('Switching to Markdown format', 'DEBUG');
 
             if (oldFormat === 'html') {
                 this.destroyRedactor();
             }
+            this.textarea.prop('readonly', false);
+            this.convertContentToMarkdown();
 
             if (!this.container || this.container.length === 0) {
                 this.createContainer();
