@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MarkdownSupport\Signal;
 
 use MarkdownSupport\Config\ConfigCache;
+use MarkdownSupport\Format\TextFingerprint;
 use MarkdownSupport\Http\MarkdownPostProcessor;
 
 /**
@@ -12,9 +13,9 @@ use MarkdownSupport\Http\MarkdownPostProcessor;
  *
  * Responsible for:
  * - Format detection and correction
- * - Newline restoration (osTicket strips them during save)
  * - Auto-conversion to Markdown (when enabled)
- * - Forwarding entry IDs to MarkdownPostProcessor for DB restoration
+ * - Keeping the Markdown source of edited entries
+ * - Forwarding entries to MarkdownPostProcessor for DB restoration
  *
  * @package MarkdownSupport
  */
@@ -47,11 +48,10 @@ final class ThreadEntryHandler
      */
     public function onThreadEntryCreated(object $entry): void
     {
-        // Record entry ID for Markdown DB restoration (shutdown function)
-        $this->forwardEntryIdToPostProcessor($entry);
+        // Record entry for Markdown DB restoration (shutdown function)
+        $this->forwardEntryToPostProcessor($entry);
 
-        // Restore newlines if they were stripped
-        $this->restoreNewlines($entry);
+        $this->keepSourceOfEditedEntry($entry);
 
         // Detect and set format
         $format = $this->detectFormat();
@@ -67,35 +67,36 @@ final class ThreadEntryHandler
     }
 
     /**
-     * Forward entry ID to PostProcessor for shutdown DB restoration
+     * Forward entry to PostProcessor for shutdown DB restoration
      */
-    private function forwardEntryIdToPostProcessor(object $entry): void
+    private function forwardEntryToPostProcessor(object $entry): void
     {
         if ($this->postProcessor === null || !$this->postProcessor->wasProcessed()) {
             return;
         }
 
         $entryId = $this->getEntryId($entry);
-        if ($entryId !== null) {
-            $this->postProcessor->recordEntryId($entryId);
+        if ($entryId !== null && method_exists($entry, 'getType')) {
+            $this->postProcessor->recordEntry($entryId, (string) $entry->getType(), $this->getEntryBody($entry));
         }
     }
 
     /**
-     * Restore newlines that get stripped during osTicket's save process
+     * Keep the Markdown source when an existing Markdown entry was edited
+     *
+     * osTicket saves an edited entry as a new one with the rendered HTML as body
+     * and the format of the old entry. New entries never start out as Markdown.
      */
-    private function restoreNewlines(object $entry): void
+    private function keepSourceOfEditedEntry(object $entry): void
     {
-        $body = $this->getEntryBody($entry);
-        $postBody = $this->getPostBody();
-
-        if ($postBody === null) {
+        $source = $_POST['body'] ?? null;
+        if (!is_string($source) || $source === '' || $this->getEntryFormat($entry) !== 'markdown') {
             return;
         }
 
-        // If newlines are in POST but not in saved entry, restore them
-        if (strpos($postBody, "\n") !== false && strpos($body, "\n") === false) {
-            $this->updateEntryBody($entry, $postBody);
+        $rendered = (new \MarkdownThreadEntryBody($source))->getClean();
+        if (TextFingerprint::matches($rendered, $this->getEntryBody($entry))) {
+            $this->updateEntryBody($entry, $source);
         }
     }
 
@@ -209,9 +210,11 @@ final class ThreadEntryHandler
 
         $sql = 'UPDATE ' . THREAD_ENTRY_TABLE
             . ' SET body = ' . db_input($body)
-            . ' WHERE id = ' . db_input($entryId);
+            . ' WHERE id = ' . db_input((string) $entryId);
 
-        db_query($sql);
+        if (!db_query($sql)) {
+            error_log('[Markdown-Support] Failed to keep Markdown source: ' . (function_exists('db_error') ? db_error() : 'unknown'));
+        }
     }
 
     /**

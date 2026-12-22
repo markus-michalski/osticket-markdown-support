@@ -74,7 +74,7 @@ final class ConfigCache
      * @param mixed $default Default value if key not found
      * @return mixed
      */
-    public function get(string $key, mixed $default = null): mixed
+    public function get(string $key, $default = null)
     {
         return $this->config[$key] ?? $default;
     }
@@ -85,7 +85,7 @@ final class ConfigCache
      * @param string $key Configuration key
      * @param mixed $value Configuration value
      */
-    public function set(string $key, mixed $value): void
+    public function set(string $key, $value): void
     {
         $this->config[$key] = $value;
     }

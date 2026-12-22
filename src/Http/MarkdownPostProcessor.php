@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace MarkdownSupport\Http;
 
+use MarkdownSupport\Format\TextFingerprint;
+
 /**
  * Pre-processes Markdown POST fields to HTML before osTicket handles them.
  *
@@ -18,7 +20,7 @@ namespace MarkdownSupport\Http;
  * Flow:
  * 1. preProcess(): Save originals, convert POST to HTML, register shutdown
  * 2. osTicket creates ThreadEntry (HTML) and sends email (HTML)
- * 3. recordEntryId(): Signal handler stores the created entry ID
+ * 3. recordEntry(): Signal handler matches created entries with their POST field
  * 4. shutdown(): UPDATE DB entry back to Markdown + format='markdown'
  */
 final class MarkdownPostProcessor
@@ -26,14 +28,20 @@ final class MarkdownPostProcessor
     /** @var array<string, string> Original Markdown content per field */
     private array $originals = [];
 
-    /** @var int|null Thread entry ID to restore */
-    private ?int $entryId = null;
+    /** @var array<string, string> HTML passed on to osTicket per field */
+    private array $converted = [];
+
+    /** @var array<int, string> Markdown source per thread entry ID */
+    private array $entries = [];
 
     /** @var bool Whether pre-processing was applied */
     private bool $processed = false;
 
     /** @var string[] POST fields that may contain Markdown */
     private const MARKDOWN_FIELDS = ['response', 'note', 'message'];
+
+    /** @var array<string, string> POST field per osTicket thread entry type */
+    private const FIELD_BY_TYPE = ['M' => 'message', 'R' => 'response', 'N' => 'note'];
 
     /**
      * Pre-process POST data: save originals, convert to HTML, register shutdown.
@@ -68,6 +76,7 @@ final class MarkdownPostProcessor
             $html = (new \MarkdownThreadEntryBody($_POST[$field], []))->display();
             if ($html !== '') {
                 $_POST[$field] = $html;
+                $this->converted[$field] = $html;
                 $converted = true;
             }
         }
@@ -85,14 +94,21 @@ final class MarkdownPostProcessor
     }
 
     /**
-     * Record the thread entry ID for later DB restoration.
+     * Remember a created thread entry for later DB restoration.
      *
-     * Called from the threadentry.created signal handler.
+     * Called from the threadentry.created signal handler. One request can create
+     * several entries (reply, note, system notes), so an entry only counts when its
+     * type and its text belong to the submitted field. Other entries stay untouched.
      */
-    public function recordEntryId(int $entryId): void
+    public function recordEntry(int $entryId, string $type, string $savedBody): void
     {
-        if ($this->processed) {
-            $this->entryId = $entryId;
+        $field = self::FIELD_BY_TYPE[$type] ?? null;
+        if ($field === null || !isset($this->converted[$field])) {
+            return;
+        }
+
+        if (TextFingerprint::matches($this->converted[$field], $savedBody)) {
+            $this->entries[$entryId] = $this->originals[$field];
         }
     }
 
@@ -116,11 +132,11 @@ final class MarkdownPostProcessor
      * Restore original Markdown in the database (called via shutdown function).
      *
      * Runs after ALL PHP processing including email sending.
-     * Updates the thread entry back to Markdown content + format='markdown'.
+     * Updates the thread entries back to Markdown content + format='markdown'.
      */
     public function restoreMarkdownInDatabase(): void
     {
-        if (!$this->processed || $this->entryId === null) {
+        if ($this->entries === []) {
             return;
         }
 
@@ -128,23 +144,19 @@ final class MarkdownPostProcessor
             return;
         }
 
-        // Find the original Markdown body (first non-empty field)
-        $markdownBody = $this->getOriginalBody();
-        if ($markdownBody === null) {
-            return;
-        }
+        foreach ($this->entries as $entryId => $markdown) {
+            $sql = 'UPDATE ' . THREAD_ENTRY_TABLE
+                . ' SET body = ' . db_input($markdown)
+                . ', format = ' . db_input('markdown')
+                . ' WHERE id = ' . db_input((string) $entryId);
 
-        $sql = 'UPDATE ' . THREAD_ENTRY_TABLE
-            . ' SET body = ' . db_input($markdownBody)
-            . ', format = ' . db_input('markdown')
-            . ' WHERE id = ' . db_input((string) $this->entryId);
-
-        if (!db_query($sql)) {
-            error_log(sprintf(
-                '[Markdown-Support] Failed to restore Markdown for entry %d: %s',
-                $this->entryId,
-                function_exists('db_error') ? db_error() : 'unknown'
-            ));
+            if (!db_query($sql)) {
+                error_log(sprintf(
+                    '[Markdown-Support] Failed to restore Markdown for entry %d: %s',
+                    $entryId,
+                    function_exists('db_error') ? db_error() : 'unknown'
+                ));
+            }
         }
     }
 
@@ -154,19 +166,5 @@ final class MarkdownPostProcessor
     private function getPostFormat(): string
     {
         return strtolower(trim($_POST['format'] ?? ''));
-    }
-
-    /**
-     * Get the first original Markdown body that was saved.
-     */
-    private function getOriginalBody(): ?string
-    {
-        foreach (self::MARKDOWN_FIELDS as $field) {
-            if (isset($this->originals[$field]) && $this->originals[$field] !== '') {
-                return $this->originals[$field];
-            }
-        }
-
-        return null;
     }
 }

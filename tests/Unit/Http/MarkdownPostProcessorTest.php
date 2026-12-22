@@ -127,32 +127,20 @@ final class MarkdownPostProcessorTest extends TestCase
         self::assertNull($this->processor->getOriginal('note'));
     }
 
-    public function testRecordEntryIdIgnoredWhenNotProcessed(): void
+    public function testRecordEntryIgnoredWhenNotProcessed(): void
     {
-        $this->processor->recordEntryId(42);
+        $this->processor->recordEntry(42, 'R', 'bold');
         self::assertFalse($this->processor->wasProcessed());
     }
 
-    public function testRecordEntryIdAfterProcessing(): void
+    public function testRestoreSkipsWithoutEntry(): void
     {
         $_SERVER['REQUEST_METHOD'] = 'POST';
         $_POST['format'] = 'markdown';
         $_POST['response'] = '**bold**';
 
         $this->processor->preProcess();
-        $this->processor->recordEntryId(42);
-
-        self::assertTrue($this->processor->wasProcessed());
-    }
-
-    public function testRestoreSkipsWithoutEntryId(): void
-    {
-        $_SERVER['REQUEST_METHOD'] = 'POST';
-        $_POST['format'] = 'markdown';
-        $_POST['response'] = '**bold**';
-
-        $this->processor->preProcess();
-        // Don't record entry ID — restore should be no-op
+        // Don't record an entry — restore should be no-op
         $this->processor->restoreMarkdownInDatabase();
 
         self::assertTrue($this->processor->wasProcessed());

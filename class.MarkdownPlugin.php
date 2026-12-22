@@ -19,7 +19,6 @@
  * - AssetInjector: CSS/JS injection into pages
  * - AssetDeployer: API file and .htaccess management
  * - ThreadEntryHandler: Signal handlers for thread entries
- * - MarkdownSanitizer: Unified XSS prevention
  */
 
 // Only include osTicket classes if they exist (not in test environment)
