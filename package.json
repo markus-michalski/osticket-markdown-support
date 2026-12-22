@@ -1,13 +1,17 @@
 {
   "private": true,
+  "type": "module",
   "name": "osticket-markdown-support",
   "description": "Markdown editor integration for osTicket",
   "scripts": {
     "build": "esbuild js/src/index.js --bundle --format=iife --target=es2018 --outfile=js/markdown-editor.js --minify",
     "build:dev": "esbuild js/src/index.js --bundle --format=iife --target=es2018 --outfile=js/markdown-editor.js --sourcemap=linked",
-    "watch": "esbuild js/src/index.js --bundle --format=iife --target=es2018 --outfile=js/markdown-editor.js --sourcemap=linked --watch"
+    "watch": "esbuild js/src/index.js --bundle --format=iife --target=es2018 --outfile=js/markdown-editor.js --sourcemap=linked --watch",
+    "test": "node --test \"tests/js/*.test.js\""
   },
   "devDependencies": {
-    "esbuild": "^0.25.0"
+    "esbuild": "^0.25.0",
+    "jquery": "^3.8.0",
+    "jsdom": "^31.3.0"
   }
 }

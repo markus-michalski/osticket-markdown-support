@@ -15,94 +15,81 @@ import { debugLog, insertTextAtCursor } from './utils.js';
  * @returns {string} Markdown string
  */
 export function htmlToMarkdown(html) {
-    if (!html || typeof html !== 'string') return '';
+    // The parsed document is inert: nothing is loaded or executed
+    return tidy(convertChildren(new DOMParser().parseFromString(html, 'text/html').body));
+}
 
-    let md = html;
-    md = md.replace(/\r\n/g, '\n');
-    md = md.replace(/<!--[\s\S]*?-->/g, '');
+function tidy(markdown) {
+    return markdown.replace(/\n{3,}/g, '\n\n').trim();
+}
 
-    // Headings
-    for (let i = 1; i <= 6; i++) {
-        const hashes = '#'.repeat(i);
-        const re = new RegExp(`<h${i}[^>]*>(.*?)<\\/h${i}>`, 'gi');
-        md = md.replace(re, `\n\n${hashes} $1\n\n`);
+function convertChildren(node) {
+    return Array.from(node.childNodes).map(convertNode).join('');
+}
+
+function convertNode(node) {
+    if (node.nodeType === 3) {
+        return node.data.replace(/[ \t\r]+/g, ' ').replace(/ ?\n ?/g, '\n');
     }
+    if (node.nodeType !== 1) return '';
 
-    // Blockquotes
-    md = md.replace(/<blockquote[^>]*>([\s\S]*?)<\/blockquote>/gi, (match, content) => {
-        const lines = stripTags(content).trim().split('\n');
-        return '\n\n' + lines.map(l => '> ' + l.trim()).join('\n') + '\n\n';
-    });
-
-    md = md.replace(/<hr\s*\/?>/gi, '\n\n---\n\n');
-
-    // Ordered lists
-    md = md.replace(/<ol[^>]*>([\s\S]*?)<\/ol>/gi, (match, content) => {
-        let idx = 0;
-        const items = content.replace(/<li[^>]*>([\s\S]*?)<\/li>/gi, (m, li) => {
-            idx++;
-            return idx + '. ' + stripTags(li).trim() + '\n';
-        });
-        return '\n\n' + items.trim() + '\n\n';
-    });
-
-    // Unordered lists
-    md = md.replace(/<ul[^>]*>([\s\S]*?)<\/ul>/gi, (match, content) => {
-        const items = content.replace(/<li[^>]*>([\s\S]*?)<\/li>/gi, (m, li) => {
-            return '- ' + stripTags(li).trim() + '\n';
-        });
-        return '\n\n' + items.trim() + '\n\n';
-    });
-
-    // Paragraphs and line breaks
-    md = md.replace(/<p[^>]*>([\s\S]*?)<\/p>/gi, '\n\n$1\n\n');
-    md = md.replace(/<br\s*\/?>/gi, '\n');
-
-    // Images (multiple attribute orders)
-    md = md.replace(/<img[^>]*src=["']([^"']+)["'][^>]*alt=["']([^"']*?)["'][^>]*\/?>/gi, '![$2]($1)');
-    md = md.replace(/<img[^>]*alt=["']([^"']*?)["'][^>]*src=["']([^"']+)["'][^>]*\/?>/gi, '![$1]($2)');
-    md = md.replace(/<img[^>]*src=["']([^"']+)["'][^>]*\/?>/gi, '![]($1)');
-
-    // Links and inline formatting
-    md = md.replace(/<a[^>]*href=["']([^"']+)["'][^>]*>(.*?)<\/a>/gi, '[$2]($1)');
-    md = md.replace(/<(strong|b)[^>]*>(.*?)<\/\1>/gi, '**$2**');
-    md = md.replace(/<(em|i)[^>]*>(.*?)<\/\1>/gi, '*$2*');
-    md = md.replace(/<code[^>]*>(.*?)<\/code>/gi, '`$1`');
-
-    // Code blocks
-    md = md.replace(/<pre[^>]*><code[^>]*>([\s\S]*?)<\/code><\/pre>/gi, '\n\n```\n$1\n```\n\n');
-    md = md.replace(/<pre[^>]*>([\s\S]*?)<\/pre>/gi, '\n\n```\n$1\n```\n\n');
-
-    // Clean up
-    md = stripTags(md);
-    md = decodeEntities(md);
-    md = md.replace(/\n{3,}/g, '\n\n');
-
-    return md.trim();
+    switch (node.localName) {
+        case 'h1': case 'h2': case 'h3': case 'h4': case 'h5': case 'h6':
+            return block('#'.repeat(Number(node.localName[1])) + ' ' + convertChildren(node).trim());
+        case 'p':
+            return block(convertChildren(node));
+        case 'div': case 'tr':
+            return '\n' + convertChildren(node) + '\n';
+        case 'td': case 'th':
+            return convertChildren(node) + ' ';
+        case 'br':
+            return '\n';
+        case 'hr':
+            return block('---');
+        case 'blockquote':
+            return block(tidy(convertChildren(node)).split('\n').map(line => ('> ' + line).trim()).join('\n'));
+        case 'ul': case 'ol':
+            return block(convertList(node));
+        case 'pre':
+            return block('```\n' + node.textContent.replace(/\n$/, '') + '\n```');
+        case 'code':
+            return wrap('`', node.textContent);
+        case 'strong': case 'b':
+            return wrap('**', convertChildren(node));
+        case 'em': case 'i':
+            return wrap('*', convertChildren(node));
+        case 'a': {
+            const href = node.getAttribute('href');
+            return href ? `[${convertChildren(node)}](${href})` : convertChildren(node);
+        }
+        case 'img': {
+            const src = node.getAttribute('src');
+            return src ? `![${node.getAttribute('alt') || ''}](${src})` : '';
+        }
+        case 'script': case 'style': case 'template': case 'noscript':
+            return '';
+        default:
+            return convertChildren(node);
+    }
 }
 
-/**
- * Strip HTML tags from string
- *
- * @param {string} html
- * @returns {string}
- */
-function stripTags(html) {
-    const tmp = document.createElement('div');
-    tmp.innerHTML = html;
-    return tmp.textContent || tmp.innerText || '';
+function block(markdown) {
+    return '\n\n' + markdown + '\n\n';
 }
 
-/**
- * Decode HTML entities
- *
- * @param {string} text
- * @returns {string}
- */
-function decodeEntities(text) {
-    const tmp = document.createElement('textarea');
-    tmp.innerHTML = text;
-    return tmp.value;
+function wrap(marker, markdown) {
+    const text = markdown.trim();
+    return text ? markdown.replace(text, () => marker + text + marker) : markdown;
+}
+
+function convertList(list) {
+    const start = parseInt(list.getAttribute('start'), 10);
+    let number = Number.isNaN(start) ? 1 : start;
+
+    return Array.from(list.children).map(item => {
+        const marker = list.localName === 'ol' ? `${number++}. ` : '- ';
+        return marker + tidy(convertChildren(item)).replace(/\n+/g, '\n    ');
+    }).join('\n');
 }
 
 /**
@@ -171,8 +158,14 @@ export function setupCannedResponseHandler(editor) {
  * @param {object} editor - MarkdownEditor instance
  * @param {string} htmlContent - HTML content from canned response API
  */
-function insertCannedResponse(editor, htmlContent) {
-    if (editor.currentFormat === 'markdown' || editor.currentFormat === 'text') {
+export function insertCannedResponse(editor, htmlContent) {
+    editor.whenReady(() => insertContent(editor, htmlContent));
+}
+
+function insertContent(editor, htmlContent) {
+    if (editor.currentFormat !== 'html' && editor.containsHtml) {
+        insertTextAtCursor(editor, htmlContent);
+    } else if (editor.currentFormat === 'markdown' || editor.currentFormat === 'text') {
         const markdown = htmlToMarkdown(htmlContent);
         debugLog('Inserting canned response as Markdown', 'DEBUG', {
             htmlLength: htmlContent.length,

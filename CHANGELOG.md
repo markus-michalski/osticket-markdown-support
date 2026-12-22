@@ -8,22 +8,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Nothing yet
+- JavaScript tests for the preview and the HTML to Markdown conversion
 
 ### Changed
-- Nothing yet
-
-### Deprecated
-- Nothing yet
+- Canned responses are converted to Markdown with the browser's HTML parser; nested lists and formatting in lists and quotes are kept
+- The preview only shows elements and attributes that Markdown can produce
+- Switching between Markdown and HTML converts the content
+- The preview shows a notice when the server cannot render it
 
 ### Removed
-- Nothing yet
+- Simplified client-side Markdown rendering for the preview
+- Unused class `MarkdownSanitizer`
 
 ### Fixed
-- Nothing yet
-
-### Security
-- Nothing yet
+- Message, reply and internal note created in one request keep their own content
+- Markdown source is restored per thread entry; expanded template variables are kept
+- Edited Markdown entries keep their Markdown source
+- Preview keeps link and image titles unchanged
+- Drafts are shown as Markdown instead of HTML source in the Markdown editor
+- The HTML editor shows the current content after switching the format
+- An editor that starts with HTML can be switched to Markdown
+- Plugin configuration can be read on PHP 7.4
+- PHPUnit runs the complete test suite
 
 ## [2.2.1] - 2026-03-11
 

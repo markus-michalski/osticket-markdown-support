@@ -4,6 +4,7 @@
 
 import { $ } from './globals.js';
 import { debugLog } from './utils.js';
+import { cleanRenderedHtml, setRenderedHtml } from './render-html.js';
 
 /**
  * Create the preview pane
@@ -75,84 +76,80 @@ export function renderPreview(editor) {
         return;
     }
 
-    const config = window.osTicketMarkdownConfig || {};
-    const previewApiUrl = config.previewApiUrl;
-
-    if (previewApiUrl) {
-        debugLog('Rendering preview via backend API', 'DEBUG', { url: previewApiUrl });
-        $.ajax({
-            url: previewApiUrl,
-            method: 'POST',
-            contentType: 'application/json',
-            data: JSON.stringify({ markdown }),
-            dataType: 'json',
-            success: (response) => {
-                if (response.success && response.html) {
-                    debugLog('Backend preview rendered successfully', 'DEBUG');
-                    editor.previewPane.html(response.html);
-                } else {
-                    debugLog('Backend preview failed: Invalid response', 'ERROR', response);
-                    fallbackToClientPreview(editor, markdown);
-                }
-            },
-            error: (xhr, status, error) => {
-                debugLog('Backend preview failed: ' + error, 'ERROR', { status, xhr });
-                fallbackToClientPreview(editor, markdown);
-            }
-        });
-    } else {
-        debugLog('No backend API configured - using client-side preview', 'WARN');
-        fallbackToClientPreview(editor, markdown);
-    }
+    requestRenderedHtml(
+        markdown,
+        html => { if (editor.previewPane) setRenderedHtml(editor.previewPane[0], html); },
+        () => { if (editor.previewPane) showPreviewUnavailable(editor); }
+    );
 }
 
 /**
- * Fallback to client-side preview
+ * Render Markdown for the HTML editor
+ *
+ * @param {string} markdown
+ * @param {function(string)} callback - Receives the HTML; plain text as HTML if rendering fails
+ */
+export function renderForHtmlEditor(markdown, callback) {
+    if (!markdown.trim()) {
+        callback('');
+        return;
+    }
+
+    requestRenderedHtml(
+        markdown,
+        html => callback(cleanRenderedHtml(html)),
+        () => callback(textToHtml(markdown))
+    );
+}
+
+function textToHtml(text) {
+    return text
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/\r?\n/g, '<br>');
+}
+
+function requestRenderedHtml(markdown, onSuccess, onFailure) {
+    const { previewApiUrl } = window.osTicketMarkdownConfig || {};
+    if (!previewApiUrl) {
+        debugLog('No backend API configured', 'WARN');
+        onFailure();
+        return;
+    }
+
+    $.ajax({
+        url: previewApiUrl,
+        method: 'POST',
+        contentType: 'application/json',
+        data: JSON.stringify({ markdown }),
+        dataType: 'json',
+        timeout: 10000,
+        success: (response) => {
+            if (response.success && typeof response.html === 'string') {
+                onSuccess(response.html);
+            } else {
+                debugLog('Backend rendering failed: Invalid response', 'ERROR', response);
+                onFailure();
+            }
+        },
+        error: (xhr, status, error) => {
+            debugLog('Backend rendering failed: ' + error, 'ERROR', { status, xhr });
+            onFailure();
+        }
+    });
+}
+
+/**
+ * Show a notice in place of the preview
  *
  * @param {object} editor - MarkdownEditor instance
- * @param {string} markdown - Raw markdown text
  */
-function fallbackToClientPreview(editor, markdown) {
-    debugLog('Using client-side preview fallback', 'DEBUG');
-    const html = simpleMarkdownToHtml(markdown);
-    editor.previewPane.html(html);
-}
-
-/**
- * Simple client-side Markdown-to-HTML converter (fallback)
- *
- * @param {string} markdown - Raw markdown text
- * @returns {string} HTML string
- */
-function simpleMarkdownToHtml(markdown) {
-    let html = markdown;
-
-    html = html.replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>');
-    html = html.replace(/^### (.*$)/gim, '<h3>$1</h3>');
-    html = html.replace(/^## (.*$)/gim, '<h2>$1</h2>');
-    html = html.replace(/^# (.*$)/gim, '<h1>$1</h1>');
-    html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-    html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
-    html = html.replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2">$1</a>');
-    html = html.replace(/`(.+?)`/g, '<code>$1</code>');
-    html = html.replace(/^\* (.+)$/gim, '___UL___<li>$1</li>');
-    html = html.replace(/^\d+\. (.+)$/gim, '___OL___<li>$1</li>');
-    html = html.replace(/(___UL___<li>.*<\/li>\n?)+/g, function(match) {
-        return '<ul>' + match.replace(/___UL___/g, '') + '</ul>';
-    });
-    html = html.replace(/(___OL___<li>.*<\/li>\n?)+/g, function(match) {
-        return '<ol>' + match.replace(/___OL___/g, '') + '</ol>';
-    });
-    html = html.replace(/^> (.+)$/gim, '<blockquote>$1</blockquote>');
-    html = html.replace(/^---$/gim, '<hr>');
-    html = html.replace(/\n\n/g, '</p><p>');
-    html = html.replace(/\n/g, '<br>');
-
-    if (!html.match(/^<(h\d|ul|ol|pre|blockquote)/)) {
-        html = '<p>' + html + '</p>';
-    }
-
-    return html;
+function showPreviewUnavailable(editor) {
+    editor.previewPane.empty().append($('<p>', {
+        class: 'preview-empty',
+        text: 'Preview is not available.'
+    }));
 }
 
 /**
