@@ -63,6 +63,7 @@ HTACCESS;
     {
         file_put_contents($this->osTicket->root . '/api/markdown-preview.php', '<?php');
         file_put_contents($this->osTicket->root . '/api/http.php', '<?php');
+        file_put_contents($this->osTicket->threadFile . '.markdown-backup', '<?php');
         file_put_contents($this->pluginDir . '/markdown-preview.php', '<?php');
 
         self::assertSame([], $this->files->remove());
@@ -72,6 +73,7 @@ HTACCESS;
             glob($this->osTicket->root . '/api/*')
         );
         self::assertFileDoesNotExist($this->pluginDir . '/markdown-preview.php');
+        self::assertFileDoesNotExist($this->osTicket->threadFile . '.markdown-backup');
     }
 
     public function testRulesOfEarlierVersionsAreRemoved(): void

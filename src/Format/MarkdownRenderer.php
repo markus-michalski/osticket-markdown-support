@@ -15,6 +15,7 @@ final class MarkdownRenderer extends \Parsedown
     private const MAX_BYTES = 65535; // Length of a stored entry
     private const MAX_ATTRIBUTE_BYTES = 262144;
     private const MAX_DEPTH = 100;
+    private const MAX_LINES = 50000; // Nested blocks count again on each level
     private const MAX_SECONDS = 1.0;
 
     /** Entries that take longer share a time budget per request */
@@ -25,6 +26,7 @@ final class MarkdownRenderer extends \Parsedown
 
     private int $depth = 0;
     private int $attributeBytes = 0;
+    private int $lineCount = 0;
     private float $deadline;
 
     public static function render(string $markdown): string
@@ -61,10 +63,45 @@ final class MarkdownRenderer extends \Parsedown
     protected function lines(array $lines)
     {
         $this->enter();
+
+        $this->lineCount += count($lines);
+        if ($this->lineCount > self::MAX_LINES) {
+            throw new RenderLimitException('Markdown contains too many nested lines');
+        }
+
+        foreach ($lines as $i => $line) {
+            if (strpos($line, "\t") !== false) {
+                $this->checkTime();
+                $lines[$i] = self::expandTabs($line);
+            }
+        }
+
         $html = parent::lines($lines);
         $this->depth--;
 
         return $html;
+    }
+
+    /**
+     * Same result as Parsedown, but without measuring the whole line for each tab
+     */
+    private static function expandTabs(string $line): string
+    {
+        $parts = explode("\t", $line);
+        $expanded = [];
+        $column = 0;
+
+        foreach ($parts as $i => $part) {
+            if ($i > 0) {
+                $spaces = 4 - $column % 4;
+                $expanded[] = str_repeat(' ', $spaces);
+                $column += $spaces;
+            }
+            $expanded[] = $part;
+            $column += mb_strlen($part, 'UTF-8');
+        }
+
+        return implode('', $expanded);
     }
 
     public function line($text, $nonNestables = [])

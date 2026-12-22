@@ -46,8 +46,6 @@ final class CorePatcherTest extends TestCase
 
     public function testOnlyTheThreadClassRemainsInTheDirectory(): void
     {
-        file_put_contents($this->osTicket->threadFile . '.markdown-backup', 'old');
-
         $this->patcher->patchFromFormattedText();
 
         self::assertSame(
@@ -74,7 +72,6 @@ final class CorePatcherTest extends TestCase
         self::assertTrue($this->patcher->removePatch());
 
         self::assertSame($current, file_get_contents($this->osTicket->threadFile));
-        self::assertFileDoesNotExist($this->osTicket->threadFile . '.markdown-backup');
     }
 
     /**

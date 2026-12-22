@@ -29,6 +29,7 @@ final class MarkdownRendererTest extends TestCase
             'code with backticks' => ['`` a ` b ``', '<p><code>a ` b</code></p>'],
             'code across lines' => ["`a  \nb`", '<p><code>a b</code></p>'],
             'code with spaces only' => ['a ` ` b', '<p>a <code> </code> b</p>'],
+            'tabs' => ["- a\n\n\tä\tb", "<ul>\n<li>\n<p>a</p>\n<p>ä   b</p>\n</li>\n</ul>"],
             'code block' => ["~~~ php\na\n~~~", '<pre><code class="language-php">a</code></pre>'],
             'link reference' => ["[a]\n\n[a]: http://x", '<p><a href="http://x">a</a></p>'],
             'code is escaped' => ['`<b>`', '<p><code>&lt;b&gt;</code></p>'],
@@ -72,6 +73,7 @@ final class MarkdownRendererTest extends TestCase
             'table rows' => ["a|b\n-|-\n" . str_repeat("|a\n", 21000)],
             'quoted lines' => [str_repeat(">\n", 32000)],
             'list items' => [str_repeat("- a\n", 16000)],
+            'tabs' => ['ab' . str_repeat("\t", 65000)],
             'code fences' => [str_repeat('~~~' . str_repeat(' ', 996) . "`\n", 65)],
         ];
     }
@@ -92,6 +94,13 @@ final class MarkdownRendererTest extends TestCase
     public function testLongLinksThatAreRepeatedOftenAreShownAsText(): void
     {
         $markdown = '[a]: ' . str_repeat('u', 16000) . "\n\n" . str_repeat('[a]', 5000);
+
+        self::assertStringStartsWith('<pre>', MarkdownRenderer::render($markdown));
+    }
+
+    public function testManyNestedLinesAreShownAsText(): void
+    {
+        $markdown = str_repeat('- ', 40) . "a\n" . str_repeat(" b\n", 21000);
 
         self::assertStringStartsWith('<pre>', MarkdownRenderer::render($markdown));
     }

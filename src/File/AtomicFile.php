@@ -16,7 +16,7 @@ final class AtomicFile
     {
         $file = realpath($file) ?: $file;
 
-        if (!self::replace($file, $content) && !self::overwrite($file, $content)) {
+        if (!self::replace($file, $content)) {
             return false;
         }
 
@@ -33,18 +33,20 @@ final class AtomicFile
         $temporary = dirname($file) . '/.markdown-support-' . bin2hex(random_bytes(8));
         $handle = @fopen($temporary, 'x');
         if ($handle === false) {
-            return false;
+            return self::overwrite($file, $content);
         }
 
-        $written = fwrite($handle, $content) === strlen($content);
-        $written = fclose($handle) && $written;
+        $written = @fwrite($handle, $content) === strlen($content);
+        $written = @fclose($handle) && $written;
 
         if ($written && self::copyAttributes($file, $temporary) && @rename($temporary, $file)) {
             return true;
         }
 
         @unlink($temporary);
-        return false;
+
+        // Not enough space: keep the existing file
+        return $written && self::overwrite($file, $content);
     }
 
     private static function copyAttributes(string $from, string $to): bool
@@ -63,6 +65,16 @@ final class AtomicFile
 
     private static function overwrite(string $file, string $content): bool
     {
-        return is_writable($file) && @file_put_contents($file, $content, LOCK_EX) === strlen($content);
+        $original = is_writable($file) ? @file_get_contents($file) : false;
+        if ($original === false) {
+            return false;
+        }
+
+        if (@file_put_contents($file, $content, LOCK_EX) === strlen($content)) {
+            return true;
+        }
+
+        @file_put_contents($file, $original, LOCK_EX);
+        return false;
     }
 }

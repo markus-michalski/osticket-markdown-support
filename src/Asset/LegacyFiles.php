@@ -32,8 +32,12 @@ final class LegacyFiles
     public function remove(): array
     {
         $remaining = [];
-        foreach ([$this->osticketRoot . '/api', $this->pluginDir] as $directory) {
-            $file = $directory . '/markdown-preview.php';
+        $files = [
+            $this->osticketRoot . '/api/markdown-preview.php',
+            $this->osticketRoot . '/include/class.thread.php.markdown-backup',
+            $this->pluginDir . '/markdown-preview.php',
+        ];
+        foreach ($files as $file) {
             if (is_file($file) && !@unlink($file)) {
                 $remaining[] = $file;
             }

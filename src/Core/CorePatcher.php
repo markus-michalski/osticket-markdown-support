@@ -20,9 +20,6 @@ use MarkdownSupport\File\AtomicFile;
  */
 final class CorePatcher
 {
-    /** Backup written by versions up to 2.2.2; outdated after an osTicket update */
-    private const BACKUP_SUFFIX = '.markdown-backup';
-
     private const PATCHES = [
         // Standard indentation (8 spaces)
         [
@@ -101,8 +98,6 @@ final class CorePatcher
             return false;
         }
 
-        $this->removeOldBackup();
-
         // Check if already patched
         if (strpos($content, "case 'markdown':") !== false) {
             return true;
@@ -144,8 +139,6 @@ final class CorePatcher
             return false;
         }
 
-        $this->removeOldBackup();
-
         $original = $content;
         foreach (self::PATCHES as $patch) {
             $original = str_replace($patch['replace'], $patch['search'], $original);
@@ -166,14 +159,6 @@ final class CorePatcher
             return true;
         } catch (\ParseError $e) {
             return false;
-        }
-    }
-
-    private function removeOldBackup(): void
-    {
-        $backupFile = $this->includeDir . '/class.thread.php' . self::BACKUP_SUFFIX;
-        if (is_file($backupFile) && !@unlink($backupFile)) {
-            $this->log('Please delete this file, it is no longer used: ' . $backupFile);
         }
     }
 
