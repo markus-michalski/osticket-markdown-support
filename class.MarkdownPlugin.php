@@ -8,7 +8,7 @@
  *
  * Features:
  * - Markdown-to-HTML rendering with Parsedown
- * - 2-layer XSS protection (Parsedown SafeMode + Format::sanitize())
+ * - 2-layer XSS protection (Parsedown SafeMode + Format::safe_html())
  * - Email/PDF export support
  * - Search indexing support
  * - No core file modifications needed (except one minimal patch)
@@ -17,7 +17,8 @@
  * - ConfigCache: Singleton for config caching (solves Signal callback issue)
  * - CorePatcher: Handles Reflection and core file patching
  * - AssetInjector: CSS/JS injection into pages
- * - AssetDeployer: API file and .htaccess management
+ * - LegacyFiles: Removes files and rules of earlier versions
+ * - PreviewController: Live preview in osTicket's ajax.php
  * - ThreadEntryHandler: Signal handlers for thread entries
  */
 
@@ -36,9 +37,10 @@ require_once __DIR__ . '/vendor/autoload.php';
 use MarkdownSupport\Config\ConfigCache;
 use MarkdownSupport\Core\CorePatcher;
 use MarkdownSupport\Asset\AssetInjector;
-use MarkdownSupport\Asset\AssetDeployer;
+use MarkdownSupport\Asset\LegacyFiles;
 use MarkdownSupport\Signal\ThreadEntryHandler;
 use MarkdownSupport\Http\MarkdownPostProcessor;
+use MarkdownSupport\Http\PreviewController;
 
 /**
  * Main plugin class
@@ -57,14 +59,14 @@ class MarkdownPlugin extends Plugin
     /** @var AssetInjector|null Asset injector instance */
     private ?AssetInjector $assetInjector = null;
 
-    /** @var AssetDeployer|null Asset deployer instance */
-    private ?AssetDeployer $assetDeployer = null;
-
     /** @var ThreadEntryHandler|null Thread entry handler instance */
     private ?ThreadEntryHandler $threadEntryHandler = null;
 
     /** @var MarkdownPostProcessor|null POST pre-processor for email fix */
     private ?MarkdownPostProcessor $postProcessor = null;
+
+    /** @var bool|null Whether osTicket can show Markdown entries; null before the check */
+    private ?bool $markdownAvailable = null;
 
     /**
      * Only one instance of this plugin makes sense
@@ -75,24 +77,53 @@ class MarkdownPlugin extends Plugin
     }
 
     /**
-     * Bootstrap plugin - called when osTicket initializes
+     * Called by osTicket on each request, even if the plugin is disabled
+     *
+     * Existing Markdown entries have to stay readable in that case.
+     */
+    public function init(): void
+    {
+        $this->prepareCore();
+
+        Signal::connect('model.deleted', [$this, 'onModelDeleted'], 'Plugin');
+    }
+
+    /**
+     * Bootstrap plugin - called when osTicket initializes an active instance
      */
     public function bootstrap(): void
     {
-        $this->initializeServices();
+        $this->prepareCore();
         $this->populateConfigCache();
         $this->checkVersion();
-        $this->deployAssets();
 
-        // Only proceed if plugin is enabled
-        if (!$this->isEnabled()) {
+        // Without support in osTicket, new Markdown entries could not be opened
+        if (!$this->isEnabled() || !$this->markdownAvailable) {
             return;
         }
 
-        $this->extendCoreClasses();
         $this->preprocessMarkdownPost();
         $this->registerSignalHandlers();
         $this->setupAssetInjection();
+    }
+
+    /**
+     * Enable osTicket to show Markdown entries and clean up after earlier versions
+     */
+    private function prepareCore(): void
+    {
+        if ($this->markdownAvailable !== null) {
+            return;
+        }
+
+        $this->initializeServices();
+        (new LegacyFiles(__DIR__, dirname($this->getIncludeDir())))->remove();
+        $this->markdownAvailable = $this->extendCoreClasses();
+    }
+
+    private function getIncludeDir(): string
+    {
+        return defined('INCLUDE_DIR') ? rtrim(INCLUDE_DIR, '/') : __DIR__ . '/mocks';
     }
 
     /**
@@ -100,12 +131,9 @@ class MarkdownPlugin extends Plugin
      */
     private function initializeServices(): void
     {
-        $includeDir = defined('INCLUDE_DIR') ? INCLUDE_DIR : __DIR__ . '/mocks/';
-        $osticketRoot = dirname($includeDir);
         $pluginUrl = $this->getPluginUrl();
 
-        $this->corePatcher = new CorePatcher($includeDir);
-        $this->assetDeployer = new AssetDeployer(__DIR__, $osticketRoot);
+        $this->corePatcher = new CorePatcher($this->getIncludeDir());
         $this->assetInjector = new AssetInjector($pluginUrl, ConfigCache::getInstance());
         $this->postProcessor = new MarkdownPostProcessor();
         $this->threadEntryHandler = new ThreadEntryHandler(
@@ -145,17 +173,21 @@ class MarkdownPlugin extends Plugin
 
     /**
      * Extend core osTicket classes
+     *
+     * @return bool True if osTicket can show Markdown entries
      */
-    private function extendCoreClasses(): void
+    private function extendCoreClasses(): bool
     {
         // Add 'markdown' to ThreadEntryBody::$types via Reflection
-        $this->corePatcher->extendThreadEntryTypes();
+        $extended = $this->corePatcher->extendThreadEntryTypes();
 
         // Load MarkdownThreadEntryBody class
         $this->registerMarkdownBodyClass();
 
         // Patch class.thread.php for fromFormattedText() support
-        $this->corePatcher->patchFromFormattedText();
+        return $this->corePatcher->patchFromFormattedText()
+            && $extended
+            && class_exists('MarkdownThreadEntryBody');
     }
 
     /**
@@ -168,6 +200,19 @@ class MarkdownPlugin extends Plugin
 
         // Format correction after thread entry creation
         Signal::connect('threadentry.created', [$this, 'onThreadEntryCreated']);
+
+        // Live preview for agents and clients
+        Signal::connect('ajax.scp', static function ($dispatcher): void {
+            self::addPreviewRoute($dispatcher, 'forAgent');
+        });
+        Signal::connect('ajax.client', static function ($dispatcher): void {
+            self::addPreviewRoute($dispatcher, 'forClient');
+        });
+    }
+
+    private static function addPreviewRoute(object $dispatcher, string $method): void
+    {
+        $dispatcher->append(url_post('^/' . PreviewController::ROUTE . '$', [new PreviewController(), $method]));
     }
 
     /**
@@ -199,15 +244,7 @@ class MarkdownPlugin extends Plugin
     }
 
     /**
-     * Deploy plugin assets
-     */
-    private function deployAssets(): void
-    {
-        $this->assetDeployer->deployApiFile();
-    }
-
-    /**
-     * Check plugin version and perform updates if needed
+     * Store the current version, which is part of the asset URLs
      */
     private function checkVersion(): void
     {
@@ -222,18 +259,8 @@ class MarkdownPlugin extends Plugin
         $installedVersion = $this->getConfig()->get('installed_version') ?? '';
 
         if (!$installedVersion || version_compare($installedVersion, $currentVersion, '<')) {
-            $this->performUpdate($installedVersion, $currentVersion);
+            $this->getConfig()->set('installed_version', $currentVersion);
         }
-    }
-
-    /**
-     * Perform plugin update
-     */
-    private function performUpdate(string $fromVersion, string $toVersion): void
-    {
-        $this->assetDeployer->updateIncludeHtaccess();
-        $this->assetDeployer->deployApiFile();
-        $this->getConfig()->set('installed_version', $toVersion);
     }
 
     /**
@@ -322,13 +349,6 @@ class MarkdownPlugin extends Plugin
             }
         }
 
-        // Initialize services for enable operations
-        $this->initializeServices();
-
-        // Deploy assets
-        $this->assetDeployer->updateIncludeHtaccess();
-        $this->assetDeployer->deployApiFile();
-
         // Save current version
         $pluginFile = $this->getPluginPhpPath();
         if (file_exists($pluginFile)) {
@@ -340,21 +360,30 @@ class MarkdownPlugin extends Plugin
     }
 
     /**
-     * Called when plugin is disabled in admin panel
+     * Clean up when this plugin is deleted in the admin panel
+     *
+     * osTicket does not call uninstall methods of the plugin class then.
+     * Markdown entries become text entries, because osTicket cannot open them
+     * without the plugin. Their content stays the same.
+     *
+     * @param object $model The deleted plugin
      */
-    public function disable(): bool
+    public function onModelDeleted($model): void
     {
-        // Initialize services for disable operations
-        $this->initializeServices();
+        if (!($model instanceof Plugin) || (int) $model->getId() !== (int) $this->getId()) {
+            return;
+        }
 
-        // Restore original core files
-        $this->corePatcher->restoreFromBackup();
+        $sql = 'UPDATE ' . THREAD_ENTRY_TABLE
+            . ' SET format = ' . db_input('text')
+            . ' WHERE format = ' . db_input('markdown');
 
-        // Remove deployed assets
-        $this->assetDeployer->removeApiFile();
-        $this->assetDeployer->removeHtaccessRules();
+        if (!db_query($sql)) {
+            error_log('[Markdown-Support] Failed to convert Markdown entries to text entries');
+            return;
+        }
 
-        return true;
+        $this->corePatcher->removePatch();
     }
 
     // =========================================================================

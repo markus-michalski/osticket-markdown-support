@@ -203,4 +203,25 @@ final class MarkdownPostProcessorTest extends TestCase
         self::assertStringContainsString('<strong>response</strong>', $_POST['response']);
         self::assertStringContainsString('<em>note</em>', $_POST['note']);
     }
+
+    public function testFieldsThatAreNotTextAreIgnored(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['format' => 'markdown', 'response' => ['a'], 'note' => '**b**'];
+
+        (new MarkdownPostProcessor())->preProcess();
+
+        self::assertSame(['a'], $_POST['response']);
+        self::assertStringContainsString('<strong>b</strong>', $_POST['note']);
+    }
+
+    public function testFormatThatIsNotTextIsIgnored(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['format' => ['markdown'], 'note' => '**b**'];
+
+        (new MarkdownPostProcessor())->preProcess();
+
+        self::assertSame('**b**', $_POST['note']);
+    }
 }

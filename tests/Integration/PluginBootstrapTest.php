@@ -9,6 +9,10 @@ use Signal;
 use Ticket;
 use ReflectionClass;
 use MarkdownSupport\Config\ConfigCache;
+use MarkdownSupport\Tests\Support\FakeDatabase;
+use MarkdownSupport\Tests\Support\TemporaryOsTicket;
+
+require_once __DIR__ . '/../Support/database-functions.php';
 
 /**
  * Plugin Bootstrap Integration Tests
@@ -25,6 +29,8 @@ class PluginBootstrapTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        file_put_contents(INCLUDE_DIR . 'class.thread.php', TemporaryOsTicket::THREAD_CLASS);
 
         // Clear signal handlers before each test
         Signal::clearHandlers();
@@ -213,13 +219,67 @@ class PluginBootstrapTest extends TestCase
     }
 
     /**
-     * Test 12: Disable returns true
+     * Test 12: osTicket calls init() for disabled plugins, too
      */
-    public function testDisableReturnsTrue(): void
+    public function testDisabledPluginKeepsMarkdownEntriesReadable(): void
     {
-        $result = $this->plugin->disable();
+        $this->plugin->init();
 
-        $this->assertTrue($result);
+        $this->assertContains('markdown', ThreadEntryBody::$types);
+        $this->assertStringContainsString("case 'markdown':", file_get_contents(INCLUDE_DIR . 'class.thread.php'));
+        foreach (['ajax.scp', 'ajax.client', 'object.view', 'threadentry.created'] as $signal) {
+            $this->assertEmpty(Signal::getHandlers($signal), $signal);
+        }
+    }
+
+    public function testEditorIsNotOfferedIfOsTicketCannotShowMarkdown(): void
+    {
+        file_put_contents(INCLUDE_DIR . 'class.thread.php', "<?php\n// different\n");
+
+        $this->plugin->bootstrap();
+
+        $this->assertEmpty(Signal::getHandlers('object.view'));
+        $this->assertEmpty(Signal::getHandlers('threadentry.created'));
+    }
+
+    public function testPreviewIsAvailableForAgentsAndClients(): void
+    {
+        $this->plugin->bootstrap();
+
+        $this->assertCount(1, Signal::getHandlers('ajax.scp'));
+        $this->assertCount(1, Signal::getHandlers('ajax.client'));
+    }
+
+    public function testDeletingThePluginRestoresOsTicket(): void
+    {
+        FakeDatabase::$queries = [];
+        $this->plugin->init();
+
+        Signal::send('model.deleted', $this->plugin);
+
+        $this->assertSame(
+            ['UPDATE ost_thread_entry SET format = "text" WHERE format = "markdown"'],
+            FakeDatabase::$queries
+        );
+        $this->assertSame(TemporaryOsTicket::THREAD_CLASS, file_get_contents(INCLUDE_DIR . 'class.thread.php'));
+    }
+
+    public function testDeletingOtherObjectsChangesNothing(): void
+    {
+        FakeDatabase::$queries = [];
+        $this->plugin->init();
+        $other = new class extends \Plugin {
+            public function getId()
+            {
+                return 8;
+            }
+        };
+
+        Signal::send('model.deleted', $other);
+        Signal::send('model.deleted', new Ticket(7));
+
+        $this->assertSame([], FakeDatabase::$queries);
+        $this->assertStringContainsString("case 'markdown':", file_get_contents(INCLUDE_DIR . 'class.thread.php'));
     }
 
     /**
@@ -345,7 +405,7 @@ class PluginBootstrapTest extends TestCase
     }
 
     /**
-     * Test 20: Plugin lifecycle - enable, bootstrap, disable
+     * Test 20: Plugin lifecycle - enable, bootstrap
      */
     public function testPluginLifecycle(): void
     {
@@ -358,10 +418,6 @@ class PluginBootstrapTest extends TestCase
 
         // Verify plugin is active
         $this->assertTrue(class_exists('MarkdownThreadEntryBody'));
-
-        // Disable
-        $disableResult = $this->plugin->disable();
-        $this->assertTrue($disableResult);
     }
 
     /**

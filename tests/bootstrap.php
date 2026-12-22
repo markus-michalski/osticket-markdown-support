@@ -12,7 +12,9 @@ $autoloader = require __DIR__ . '/../vendor/autoload.php';
 
 // Define osTicket constants if not already defined (BEFORE loading mocks)
 if (!defined('INCLUDE_DIR')) {
-    define('INCLUDE_DIR', __DIR__ . '/mocks/osticket/');
+    $osTicket = new \MarkdownSupport\Tests\Support\TemporaryOsTicket();
+    define('INCLUDE_DIR', $osTicket->include . '/');
+    register_shutdown_function([$osTicket, 'remove']);
 }
 
 if (!defined('ROOT_PATH')) {

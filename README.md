@@ -17,8 +17,8 @@ Perfect for support teams who prefer Markdown's simplicity over HTML WYSIWYG edi
 - ✅ **Auto-Detection** - Automatically detects Markdown syntax in API-created tickets
 - ✅ **Mobile-Responsive** - Optimized for desktop and mobile devices
 - ✅ **Dark Mode Support** - Automatic theme detection
-- ✅ **XSS Protection** - 2-layer security (Parsedown SafeMode + Format::sanitize)
-- ✅ **No Core Modifications** - Uses reflection-based extension (update-safe)
+- ✅ **XSS Protection** - 2-layer security (Parsedown SafeMode + Format::safe_html)
+- ✅ **Minimal Core Change** - Adds one case to `class.thread.php`, automatically applied again after osTicket updates
 
 ## Use Cases
 
@@ -58,7 +58,7 @@ git clone https://github.com/markus-michalski/osticket-markdown-support.git mark
 3. Find **"Markdown Support"** in the list
 4. Click **"Enable"**
 
-The plugin will automatically configure static asset access (`.htaccess` update).
+The plugin adds a Markdown case to `include/class.thread.php`, so the web server needs write access to that file and to `include/`. The change is applied again after an osTicket update and removed when you delete the plugin.
 
 ### Step 3: Configure Plugin (Optional)
 
@@ -120,15 +120,16 @@ chmod 644 /path/to/osticket/include/plugins/markdown-support/*.php
 
 ### JavaScript/CSS not loading
 
-The plugin should automatically update `/include/.htaccess`. If assets don't load:
+The `.htaccess` file in the plugin directory allows access to the editor's CSS and JavaScript file. If assets don't load:
 
-1. Re-enable the plugin (Disable → Enable)
-2. Manually check `/include/.htaccess` contains:
-   ```apache
-   <FilesMatch "\.(js|css|map|json|png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|eot|otf)$">
-       Allow from all
-   </FilesMatch>
-   ```
+1. Check that the `.htaccess` file was uploaded to `include/plugins/markdown-support/`
+2. Check that Apache evaluates it (`AllowOverride All`)
+3. With nginx, allow access to `css/markdown-editor.css` and `js/markdown-editor.js` in the plugin directory
+
+### Disabling or deleting the plugin
+
+- **Disable:** Existing Markdown entries are still displayed formatted. The editor is no longer available.
+- **Delete:** Existing Markdown entries become text entries and show their Markdown source. This is not reverted if you install the plugin again.
 
 ### Markdown not rendering
 

@@ -458,4 +458,23 @@ MARKDOWN;
         $this->assertStringContainsString('<ul>', $html);
         $this->assertStringContainsString('<code>function test()', $html);
     }
+
+    /**
+     * Escaped text must not become HTML again in the second layer
+     *
+     * @dataProvider escapedTextProvider
+     */
+    public function testEscapedTextStaysText(string $markdown, string $expected): void
+    {
+        $this->assertStringContainsString($expected, (new \MarkdownThreadEntryBody($markdown))->display('html'));
+    }
+
+    public static function escapedTextProvider(): array
+    {
+        return [
+            'HTML' => ['<b title="x">a</b>', '&lt;b title=&quot;x&quot;&gt;a&lt;/b&gt;'],
+            'entity' => ['&lt;b&gt;', '&lt;b&gt;'],
+            'code' => ['`<i>a</i>`', '<code>&lt;i&gt;a&lt;/i&gt;</code>'],
+        ];
+    }
 }

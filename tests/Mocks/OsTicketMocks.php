@@ -49,8 +49,15 @@ class Plugin {
         return true;
     }
 
-    public function disable() {
+    public function init() {
+    }
+
+    public function isActive() {
         return true;
+    }
+
+    public function getId() {
+        return 7;
     }
 }
 
@@ -261,6 +268,21 @@ class Format {
      * @return string Sanitized HTML
      */
     public static function sanitize($html) {
+        return self::safe_html(self::localizeInlineImages($html));
+    }
+
+    public static function localizeInlineImages($html) {
+        return $html;
+    }
+
+    /**
+     * Like osTicket, decodes the HTML first unless told otherwise
+     */
+    public static function safe_html($html, $options = []) {
+        if ($options['decode'] ?? true) {
+            $html = html_entity_decode($html, ENT_NOQUOTES, 'UTF-8');
+        }
+
         // Remove javascript: URLs (including URL-encoded variants)
         $html = preg_replace('/javascript\s*:/i', '', $html);
         $html = preg_replace('/java%09script\s*:/i', '', $html);

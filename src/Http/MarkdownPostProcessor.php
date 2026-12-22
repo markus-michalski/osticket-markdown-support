@@ -28,7 +28,7 @@ final class MarkdownPostProcessor
     /** @var array<string, string> Original Markdown content per field */
     private array $originals = [];
 
-    /** @var array<string, string> HTML passed on to osTicket per field */
+    /** @var array<string, string> Expected HTML in the database per field */
     private array $converted = [];
 
     /** @var array<int, string> Markdown source per thread entry ID */
@@ -65,7 +65,7 @@ final class MarkdownPostProcessor
         $converted = false;
 
         foreach (self::MARKDOWN_FIELDS as $field) {
-            if (empty($_POST[$field])) {
+            if (empty($_POST[$field]) || !is_string($_POST[$field])) {
                 continue;
             }
 
@@ -76,7 +76,7 @@ final class MarkdownPostProcessor
             $html = (new \MarkdownThreadEntryBody($_POST[$field], []))->display();
             if ($html !== '') {
                 $_POST[$field] = $html;
-                $this->converted[$field] = $html;
+                $this->converted[$field] = \Format::sanitize($html); // as saved by osTicket
                 $converted = true;
             }
         }
@@ -165,6 +165,8 @@ final class MarkdownPostProcessor
      */
     private function getPostFormat(): string
     {
-        return strtolower(trim($_POST['format'] ?? ''));
+        $format = $_POST['format'] ?? '';
+
+        return is_string($format) ? strtolower(trim($format)) : '';
     }
 }

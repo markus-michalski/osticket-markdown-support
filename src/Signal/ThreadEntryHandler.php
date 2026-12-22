@@ -95,7 +95,11 @@ final class ThreadEntryHandler
         }
 
         $rendered = (new \MarkdownThreadEntryBody($source))->getClean();
-        if (TextFingerprint::matches($rendered, $this->getEntryBody($entry))) {
+        $saved = $this->getEntryBody($entry);
+        if (
+            TextFingerprint::matches($rendered, $saved)
+            || TextFingerprint::matches(\Format::sanitize($rendered), $saved)
+        ) {
             $this->updateEntryBody($entry, $source);
         }
     }
@@ -109,7 +113,7 @@ final class ThreadEntryHandler
     {
         // Check POST data first
         if (isset($_POST['format']) && $_POST['format'] !== '') {
-            return $this->validateFormat($_POST['format']);
+            return is_string($_POST['format']) ? $this->validateFormat($_POST['format']) : null;
         }
 
         // Check JSON body for API requests
@@ -118,7 +122,7 @@ final class ThreadEntryHandler
             $jsonInput = file_get_contents('php://input');
             if ($jsonInput !== false) {
                 $data = json_decode($jsonInput, true);
-                if (isset($data['format']) && $data['format'] !== '') {
+                if (isset($data['format']) && is_string($data['format']) && $data['format'] !== '') {
                     return $this->validateFormat($data['format']);
                 }
             }
@@ -174,7 +178,7 @@ final class ThreadEntryHandler
         $fields = ['response', 'note', 'message', 'body'];
 
         foreach ($fields as $field) {
-            if (isset($_POST[$field]) && $_POST[$field] !== '') {
+            if (isset($_POST[$field]) && is_string($_POST[$field]) && $_POST[$field] !== '') {
                 return $_POST[$field];
             }
         }

@@ -37,7 +37,7 @@ views/                          # Template overrides
 
 ### Key Design Decisions
 
-- XSS protection via Parsedown SafeMode + Format::sanitize (2-layer security)
+- XSS protection via Parsedown SafeMode + Format::safe_html (2-layer security)
 - Auto-detection of Markdown syntax in API-created tickets
 - PJAX-compatible JavaScript for dynamic navigation
 

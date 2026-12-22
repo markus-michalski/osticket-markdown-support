@@ -43,7 +43,7 @@ composer test:integration
 Die **Security-Tests** sind die kritischsten Tests und prüfen die **2-Layer XSS Prevention**:
 
 1. **Layer 1:** Parsedown SafeMode (escaped inline HTML)
-2. **Layer 2:** Format::sanitize() (entfernt javascript: URLs)
+2. **Layer 2:** Format::safe_html() (entfernt javascript: URLs)
 
 ### Getestete XSS-Vektoren
 

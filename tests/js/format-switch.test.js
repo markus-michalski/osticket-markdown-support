@@ -14,11 +14,11 @@ async function waitFor(condition) {
 
 function createEditor(respond, { content = '', defaultFormat = 'markdown', options = {}, prepare = () => {} } = {}) {
     const { window, $ } = setupDom('<form><table><tr><td><textarea name="response" class="richtext"></textarea></td></tr></table></form>');
-    window.osTicketMarkdownConfig = { defaultFormat, previewApiUrl: '/api/markdown-preview.php' };
+    window.osTicketMarkdownConfig = { defaultFormat, previewApiUrl: '/ajax.php/markdown/preview' };
     $('textarea').val(content);
     const received = [];
     $.fn.redact = (textarea) => { received.push(textarea.value); };
-    $.ajax = (options) => respond(options, JSON.parse(options.data).markdown);
+    $.ajax = (options) => respond(options, options.data.markdown);
     prepare(window, $, received);
     return { editor: new MarkdownEditor($('textarea'), options), received, window, $ };
 }

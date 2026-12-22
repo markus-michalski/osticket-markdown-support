@@ -12,8 +12,16 @@ final class FakeDatabase
     /** @var array<int, array<string, string>> Changed columns per entry ID */
     public static array $updates = [];
 
+    /** @var string[] Queries that change entries by their format */
+    public static array $queries = [];
+
     public static function query(string $sql): bool
     {
+        if (preg_match('/ WHERE format = "\w+"$/', $sql)) {
+            self::$queries[] = $sql;
+            return true;
+        }
+
         if (!preg_match('/^UPDATE \S+ SET (.+) WHERE id = "(\d+)"$/s', $sql, $match)) {
             throw new \LogicException('Unexpected query: ' . $sql);
         }

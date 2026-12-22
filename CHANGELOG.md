@@ -7,23 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-- Nothing yet
-
 ### Changed
-- Nothing yet
-
-### Deprecated
-- Nothing yet
+- The live preview uses osTicket's own `ajax.php` and requires a login; it is limited to 64 KB
+- Markdown that is longer than 256 KB, nested too deeply or takes longer than a second to render is shown as plain text
+- The plugin's `.htaccess` file allows access to the editor's CSS and JavaScript file only
+- Changes to `class.thread.php` are written in one step; the web server needs write access to `include/` for this
+- The editor is only offered if osTicket can display Markdown entries
 
 ### Removed
-- Nothing yet
+- `api/markdown-preview.php`, the plugin's rules in `include/.htaccess` and the backup `class.thread.php.markdown-backup`; existing ones are deleted automatically. If other plugins rely on the rules for CSS, JavaScript or images in `include/.htaccess`, add them again yourself
 
 ### Fixed
-- Nothing yet
-
-### Security
-- Nothing yet
+- Existing Markdown entries stay readable when the plugin is disabled
+- Deleting the plugin removes its change from the installed version of `class.thread.php` and turns Markdown entries into text entries
+- Escaped characters in Markdown entries are displayed as written
+- Requests with unexpected field types no longer cause an error
 
 ## [2.2.2] - 2026-12-23
 

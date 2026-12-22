@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MarkdownSupport\Asset;
 
 use MarkdownSupport\Config\ConfigCache;
+use MarkdownSupport\Http\PreviewController;
 
 /**
  * AssetInjector - Injects CSS/JS assets into osTicket pages
@@ -159,18 +160,12 @@ final class AssetInjector
     }
 
     /**
-     * Get preview API URL
-     *
-     * Returns path relative to osTicket root.
+     * Get the preview URL below osTicket's ajax.php for agents or clients
      */
     private function getPreviewApiUrl(): string
     {
-        // ROOT_PATH is osTicket's web root path
-        if (defined('ROOT_PATH')) {
-            return ROOT_PATH . 'api/markdown-preview.php';
-        }
-
-        // Fallback for testing
-        return '/api/markdown-preview.php';
+        return (defined('ROOT_PATH') ? ROOT_PATH : '/')
+            . (defined('OSTSCPINC') ? 'scp/' : '')
+            . 'ajax.php/' . PreviewController::ROUTE;
     }
 }

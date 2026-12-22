@@ -4,22 +4,37 @@ declare(strict_types=1);
 
 namespace MarkdownSupport\Core;
 
+use MarkdownSupport\File\AtomicFile;
+
 /**
  * CorePatcher - Handles osTicket core file patching
  *
  * Responsible for:
  * - Extending ThreadEntryBody::$types via Reflection
  * - Patching class.thread.php for fromFormattedText() support
- * - Managing backup/restore of patched files
+ * - Removing that patch again
  *
  * WARNING: Core file patching is fragile and may break on osTicket updates.
- * Always create backups and verify patches after updates.
  *
  * @package MarkdownSupport
  */
 final class CorePatcher
 {
+    /** Backup written by versions up to 2.2.2; outdated after an osTicket update */
     private const BACKUP_SUFFIX = '.markdown-backup';
+
+    private const PATCHES = [
+        // Standard indentation (8 spaces)
+        [
+            'search' => "case 'html':\n            return new HtmlThreadEntryBody(\$text, array('strip-embedded'=>false) + \$options);",
+            'replace' => "case 'html':\n            return new HtmlThreadEntryBody(\$text, array('strip-embedded'=>false) + \$options);\n        case 'markdown':\n            return new MarkdownThreadEntryBody(\$text, \$options);"
+        ],
+        // Alternative indentation (12 spaces)
+        [
+            'search' => "case 'html':\n                return new HtmlThreadEntryBody(\$text, array('strip-embedded'=>false) + \$options);",
+            'replace' => "case 'html':\n                return new HtmlThreadEntryBody(\$text, array('strip-embedded'=>false) + \$options);\n            case 'markdown':\n                return new MarkdownThreadEntryBody(\$text, \$options);"
+        ]
+    ];
 
     private string $includeDir;
 
@@ -84,14 +99,11 @@ final class CorePatcher
             return false;
         }
 
+        $this->removeOldBackup();
+
         // Check if already patched
         if (strpos($content, "case 'markdown':") !== false) {
             return true;
-        }
-
-        // Create backup
-        if (!$this->createBackup($threadFile)) {
-            return false;
         }
 
         // Apply patch
@@ -102,7 +114,7 @@ final class CorePatcher
         }
 
         // Write patched file
-        if (file_put_contents($threadFile, $patchedContent) === false) {
+        if (!AtomicFile::write($threadFile, $patchedContent)) {
             $this->log('Error: Failed to write patched file');
             return false;
         }
@@ -111,82 +123,40 @@ final class CorePatcher
     }
 
     /**
-     * Restore original class.thread.php from backup
+     * Remove the added case from the installed class.thread.php
      *
-     * @return bool True if restoration successful
+     * @return bool True if the file does not contain the patch any more
      */
-    public function restoreFromBackup(): bool
+    public function removePatch(): bool
     {
         $threadFile = $this->includeDir . '/class.thread.php';
-        $backupFile = $threadFile . self::BACKUP_SUFFIX;
-
-        if (!file_exists($backupFile)) {
-            return true; // No backup exists, nothing to restore
-        }
-
-        if (!copy($backupFile, $threadFile)) {
-            $this->log('Error: Failed to restore from backup');
+        $content = file_exists($threadFile) ? file_get_contents($threadFile) : '';
+        if ($content === false) {
+            $this->log('Error: Cannot read class.thread.php');
             return false;
         }
 
-        unlink($backupFile);
-        return true;
-    }
+        $this->removeOldBackup();
 
-    /**
-     * Check if patch is currently applied
-     *
-     * @return bool True if patch is applied
-     */
-    public function isPatchApplied(): bool
-    {
-        $threadFile = $this->includeDir . '/class.thread.php';
-
-        if (!file_exists($threadFile)) {
-            return false;
+        $original = $content;
+        foreach (self::PATCHES as $patch) {
+            $original = str_replace($patch['replace'], $patch['search'], $original);
         }
 
-        $content = file_get_contents($threadFile);
-        return $content !== false && strpos($content, "case 'markdown':") !== false;
-    }
-
-    /**
-     * Verify patch integrity after osTicket update
-     *
-     * Compares file hash with backup to detect if core was updated.
-     *
-     * @return bool True if patch is intact, false if reapplication needed
-     */
-    public function verifyPatchIntegrity(): bool
-    {
-        $threadFile = $this->includeDir . '/class.thread.php';
-        $backupFile = $threadFile . self::BACKUP_SUFFIX;
-
-        if (!file_exists($backupFile)) {
-            return false; // No backup, can't verify
-        }
-
-        // Check if patch is still present
-        return $this->isPatchApplied();
-    }
-
-    /**
-     * Create backup of original file
-     */
-    private function createBackup(string $file): bool
-    {
-        $backupFile = $file . self::BACKUP_SUFFIX;
-
-        if (file_exists($backupFile)) {
-            return true; // Backup already exists
-        }
-
-        if (!copy($file, $backupFile)) {
-            $this->log('Error: Failed to create backup');
+        if ($original !== $content && !AtomicFile::write($threadFile, $original)) {
+            $this->log('Error: Failed to remove the patch from class.thread.php');
             return false;
         }
 
         return true;
+    }
+
+    private function removeOldBackup(): void
+    {
+        $backupFile = $this->includeDir . '/class.thread.php' . self::BACKUP_SUFFIX;
+        if (is_file($backupFile) && !@unlink($backupFile)) {
+            $this->log('Please delete this file, it is no longer used: ' . $backupFile);
+        }
     }
 
     /**
@@ -194,21 +164,7 @@ final class CorePatcher
      */
     private function applyPatch(string $content): string
     {
-        // Try standard formatting first
-        $patterns = [
-            // Standard indentation (8 spaces)
-            [
-                'search' => "case 'html':\n            return new HtmlThreadEntryBody(\$text, array('strip-embedded'=>false) + \$options);",
-                'replace' => "case 'html':\n            return new HtmlThreadEntryBody(\$text, array('strip-embedded'=>false) + \$options);\n        case 'markdown':\n            return new MarkdownThreadEntryBody(\$text, \$options);"
-            ],
-            // Alternative indentation (12 spaces)
-            [
-                'search' => "case 'html':\n                return new HtmlThreadEntryBody(\$text, array('strip-embedded'=>false) + \$options);",
-                'replace' => "case 'html':\n                return new HtmlThreadEntryBody(\$text, array('strip-embedded'=>false) + \$options);\n            case 'markdown':\n                return new MarkdownThreadEntryBody(\$text, \$options);"
-            ]
-        ];
-
-        foreach ($patterns as $pattern) {
+        foreach (self::PATCHES as $pattern) {
             $patched = str_replace($pattern['search'], $pattern['replace'], $content);
             if ($patched !== $content) {
                 return $patched;
