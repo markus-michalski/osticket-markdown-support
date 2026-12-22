@@ -8,6 +8,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Nothing yet
+
+### Changed
+- Nothing yet
+
+### Deprecated
+- Nothing yet
+
+### Removed
+- Nothing yet
+
+### Fixed
+- Nothing yet
+
+### Security
+- Nothing yet
+
+## [2.2.2] - 2026-12-23
+
+### Added
 - JavaScript tests for the preview and the HTML to Markdown conversion
 
 ### Changed
@@ -132,3 +152,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [2.1.0]: https://github.com/markus-michalski/osticket-markdown-support/releases/tag/v2.1.0
 [2.2.0]: https://github.com/markus-michalski/osticket-markdown-support/releases/tag/v2.2.0
 [2.2.1]: https://github.com/markus-michalski/osticket-markdown-support/releases/tag/v2.2.1
+[Unreleased]: https://github.com/markus-michalski/osticket-markdown-support/compare/v2.2.2...HEAD
+[2.2.2]: https://github.com/markus-michalski/osticket-markdown-support/releases/tag/v2.2.2
