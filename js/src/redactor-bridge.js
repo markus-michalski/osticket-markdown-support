@@ -340,7 +340,15 @@ function initializeRedactor(editor) {
         }
     }
 
-    // redact() itself reads the textarea after the osTicket configuration is loaded
+    return configLoaded();
+}
+
+/**
+ * osTicket's redact() reads the textarea after the configuration is loaded
+ *
+ * @returns {Promise<void>}
+ */
+export function configLoaded() {
     return new Promise((resolve) => {
         if (typeof window.getConfig === 'function') {
             window.getConfig().then(() => resolve(), () => resolve());
@@ -349,12 +357,38 @@ function initializeRedactor(editor) {
         }
     });
 }
+
+export function isConfigPending() {
+    const config = typeof window.getConfig === 'function' ? window.getConfig() : null;
+    return Boolean(config && typeof config.state === 'function' && config.state() === 'pending');
+}
+
+/**
+ * Wait until Redactor has written its last changes to the textarea
+ *
+ * @param {object} editor - MarkdownEditor instance
+ * @returns {Promise<void>}
+ */
+export function redactorSynced(editor) {
+    return configLoaded().then(() => {
+        setRedactorEditable(editor, false);
+        // Redactor writes changes with a delay of 200 ms
+        return new Promise(resolve => setTimeout(resolve, 250));
+    });
+}
+
+export function setRedactorEditable(editor, editable) {
+    findRedactorBox(editor.textarea).find('.redactor-in').attr('contenteditable', String(editable));
+}
+
 /**
  * Setup MutationObserver to prevent Redactor from re-initializing
  *
  * @param {object} editor - MarkdownEditor instance
  */
 export function setupRedactorProtection(editor) {
+    if (editor.redactorObserver) editor.redactorObserver.disconnect();
+
     const observer = new MutationObserver((mutations) => {
         mutations.forEach((mutation) => {
             mutation.addedNodes.forEach((node) => {

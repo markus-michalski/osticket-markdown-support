@@ -158,7 +158,11 @@ export function setupCannedResponseHandler(editor) {
  * @param {object} editor - MarkdownEditor instance
  * @param {string} htmlContent - HTML content from canned response API
  */
-function insertCannedResponse(editor, htmlContent) {
+export function insertCannedResponse(editor, htmlContent) {
+    editor.whenReady(() => insertContent(editor, htmlContent));
+}
+
+function insertContent(editor, htmlContent) {
     if (editor.currentFormat !== 'html' && editor.containsHtml) {
         insertTextAtCursor(editor, htmlContent);
     } else if (editor.currentFormat === 'markdown' || editor.currentFormat === 'text') {

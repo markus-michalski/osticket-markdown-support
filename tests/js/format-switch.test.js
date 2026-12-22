@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setupDom } from './helpers.js';
 import { MarkdownEditor } from '../../js/src/core.js';
+import { insertCannedResponse } from '../../js/src/canned-response.js';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -11,13 +12,14 @@ async function waitFor(condition) {
     }
 }
 
-function createEditor(respond, { content = '', defaultFormat = 'markdown', options = {} } = {}) {
+function createEditor(respond, { content = '', defaultFormat = 'markdown', options = {}, prepare = () => {} } = {}) {
     const { window, $ } = setupDom('<form><table><tr><td><textarea name="response" class="richtext"></textarea></td></tr></table></form>');
     window.osTicketMarkdownConfig = { defaultFormat, previewApiUrl: '/api/markdown-preview.php' };
     $('textarea').val(content);
     const received = [];
     $.fn.redact = (textarea) => { received.push(textarea.value); };
     $.ajax = (options) => respond(options, JSON.parse(options.data).markdown);
+    prepare(window, $, received);
     return { editor: new MarkdownEditor($('textarea'), options), received, window, $ };
 }
 
@@ -56,9 +58,10 @@ test('HTML content is converted when switching to Markdown', async () => {
     const { editor, received } = createEditor((options) => options.success({ success: true, html: '<p><strong>a</strong></p>' }));
     editor.textarea.val('**a**');
     editor.switchFormat('html');
-    await waitFor(() => received.length > 0 && !editor.htmlEditorOpening);
+    await waitFor(() => received.length > 0 && !editor.busy);
     editor.textarea.val('<p><strong>a</strong> b</p><ul><li>c</li></ul>');
     editor.switchFormat('markdown');
+    await waitFor(() => editor.currentFormat === 'markdown');
     assert.equal(editor.textarea.val(), '**a** b\n\n- c');
 });
 
@@ -99,7 +102,7 @@ test('no delayed start of the HTML editor after switching back', async () => {
     $.fn.redactor = function (options) { if (typeof options === 'object') received.push(this.val()); };
     editor.textarea.val('a');
     editor.switchFormat('html');
-    await waitFor(() => !editor.htmlEditorOpening);
+    await waitFor(() => !editor.busy);
     editor.switchFormat('markdown');
     await wait(400);
     assert.deepEqual(received, []);
@@ -113,7 +116,7 @@ test('the content is read-only while it is rendered', async () => {
     assert.equal(editor.textarea.prop('readonly'), true);
     finish();
     assert.equal(editor.textarea.prop('readonly'), false);
-    await waitFor(() => !editor.htmlEditorOpening);
+    await waitFor(() => !editor.busy);
 });
 
 test('existing HTML content is converted when the editor starts', async () => {
@@ -134,14 +137,16 @@ test('compact editors keep existing HTML content', async () => {
     editor.switchFormat('html');
     await waitFor(() => received.length > 0);
     assert.deepEqual(received, [html]);
-    await waitFor(() => !editor.htmlEditorOpening);
+    await waitFor(() => !editor.busy);
     editor.switchFormat('markdown');
+    await waitFor(() => editor.currentFormat === 'markdown');
     assert.equal(editor.textarea.val(), html);
 });
 
-test('an editor that starts with HTML can be switched to Markdown', () => {
+test('an editor that starts with HTML can be switched to Markdown', async () => {
     const { editor } = createEditor(renderParagraph, { content: '<p><b>a</b></p>', defaultFormat: 'html' });
     editor.switchFormat('markdown');
+    await waitFor(() => editor.currentFormat === 'markdown');
     assert.equal(editor.textarea.val(), '**a**');
 });
 
@@ -150,9 +155,10 @@ test('an existing HTML editor is closed when switching to Markdown', async () =>
     const calls = [];
     editor.textarea.val('a');
     editor.switchFormat('html');
-    await waitFor(() => received.length > 0 && !editor.htmlEditorOpening);
+    await waitFor(() => received.length > 0 && !editor.busy);
     $.fn.redactor = (method) => { calls.push(method); };
     editor.switchFormat('markdown');
+    await waitFor(() => calls.length > 0);
     assert.deepEqual(calls, ['destroy']);
 });
 
@@ -168,4 +174,51 @@ test('the HTML editor stays in the page when it contains the textarea', async ()
     editor.switchFormat('html');
     await wait(900);
     assert.equal($('td .redactor-box textarea').length, 1);
+});
+
+test('existing content is converted after the osTicket configuration is loaded', async () => {
+    let config;
+    const { editor, received } = createEditor(renderParagraph, {
+        content: '<p>a <b>b</b></p>',
+        prepare: (window, $, values) => {
+            config = $.Deferred();
+            window.getConfig = () => config;
+            config.then(() => { values.push($('textarea').val()); });
+        }
+    });
+    assert.equal(editor.textarea.prop('readonly'), true);
+    await wait(50);
+    config.resolve({});
+    await waitFor(() => !editor.busy);
+    assert.deepEqual(received, ['<p>a <b>b</b></p>']);
+    assert.equal(editor.textarea.val(), 'a **b**');
+    assert.equal(editor.textarea.prop('readonly'), false);
+});
+
+test('delayed changes of the HTML editor are kept when switching to Markdown', async () => {
+    const { editor, received } = createEditor(renderParagraph);
+    editor.textarea.val('a');
+    editor.switchFormat('html');
+    await waitFor(() => received.length > 0 && !editor.busy);
+    setTimeout(() => editor.textarea.val('<p>a</p><p>new</p>'), 200);
+    editor.switchFormat('markdown');
+    await waitFor(() => editor.currentFormat === 'markdown');
+    await wait(100);
+    assert.equal(editor.textarea.val(), 'a\n\nnew');
+});
+
+test('a canned response chosen during a switch is inserted afterwards', async () => {
+    let finish;
+    const { editor, $ } = createEditor((options) => { finish = () => renderParagraph(options, 'a'); });
+    globalThis.$R = () => null;
+    editor.textarea.val('a');
+    editor.switchFormat('html');
+    insertCannedResponse(editor, '<p>canned</p>');
+    finish();
+    await waitFor(() => !editor.busy);
+    assert.equal(editor.textarea.val(), '<p>a</p><p>canned</p>');
+    editor.switchFormat('markdown');
+    insertCannedResponse(editor, '<p><b>x</b></p>');
+    await waitFor(() => editor.currentFormat === 'markdown');
+    assert.match(editor.textarea.val(), /\*\*x\*\*/);
 });
