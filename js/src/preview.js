@@ -121,8 +121,7 @@ function requestRenderedHtml(markdown, onSuccess, onFailure) {
     $.ajax({
         url: previewApiUrl,
         method: 'POST',
-        contentType: 'application/json',
-        data: JSON.stringify({ markdown }),
+        data: { markdown },
         dataType: 'json',
         timeout: 10000,
         success: (response) => {

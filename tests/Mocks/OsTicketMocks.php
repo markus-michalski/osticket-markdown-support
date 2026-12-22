@@ -49,8 +49,15 @@ class Plugin {
         return true;
     }
 
-    public function disable() {
+    public function init() {
+    }
+
+    public function isActive() {
         return true;
+    }
+
+    public function getId() {
+        return 7;
     }
 }
 
@@ -261,6 +268,21 @@ class Format {
      * @return string Sanitized HTML
      */
     public static function sanitize($html) {
+        return self::safe_html(self::localizeInlineImages($html));
+    }
+
+    public static function localizeInlineImages($html) {
+        return $html;
+    }
+
+    /**
+     * Like osTicket, decodes the HTML first unless told otherwise
+     */
+    public static function safe_html($html, $options = []) {
+        if ($options['decode'] ?? true) {
+            $html = html_entity_decode($html, ENT_NOQUOTES, 'UTF-8');
+        }
+
         // Remove javascript: URLs (including URL-encoded variants)
         $html = preg_replace('/javascript\s*:/i', '', $html);
         $html = preg_replace('/java%09script\s*:/i', '', $html);
@@ -317,6 +339,23 @@ class Format {
 // Make Format available globally
 if (!class_exists('Format', false)) {
     class_alias(Format::class, 'Format');
+}
+
+/**
+ * Mock Http: osTicket sends the response and exits
+ */
+class HttpResponse extends \Exception {
+}
+
+class Http {
+    public static function response($code, $content = false, $contentType = 'text/html', $charset = 'UTF-8') {
+        throw new HttpResponse((string) $content, $code);
+    }
+}
+
+if (!class_exists('Http', false)) {
+    class_alias(HttpResponse::class, 'HttpResponse');
+    class_alias(Http::class, 'Http');
 }
 
 /**

@@ -161,6 +161,16 @@ final class ThreadEntryHandlerTest extends TestCase
         self::assertSame($markdown, FakeDatabase::$updates[9]['body'] ?? null);
     }
 
+    public function testEditedMarkdownEntryKeepsItsSourceAfterTheOsTicketFilter(): void
+    {
+        $_POST = ['body' => '`<script>a</script>` **b**'];
+        $saved = \Format::sanitize((new \MarkdownThreadEntryBody($_POST['body']))->getClean());
+
+        $this->process([new FakeThreadEntry(9, 'N', $saved, 'markdown')]);
+
+        self::assertSame($_POST['body'], FakeDatabase::$updates[9]['body'] ?? null);
+    }
+
     public function testEditedEntryStaysUnchangedWhenTextDiffers(): void
     {
         $_POST = ['body' => "other\ntext"];
@@ -218,6 +228,9 @@ final class ThreadEntryHandlerTest extends TestCase
             'letter-like symbol removed' => ['1ª opción', static function (string $html): string {
                 return str_replace('ª', '', $html);
             }],
+            'osTicket filter' => ['`<script>a</script>` **b**', static function (string $html): string {
+                return \Format::sanitize($html);
+            }],
             'plain text mode' => ['**bold** & more', static function (string $html): string {
                 return htmlspecialchars(htmlspecialchars($html));
             }],
@@ -231,6 +244,7 @@ final class ThreadEntryHandlerTest extends TestCase
     {
         $handler = new ThreadEntryHandler(ConfigCache::getInstance(), null, $processor);
         foreach ($entries as $entry) {
+            $handler->keepSourceOfEditedEntry($entry);
             $handler->onThreadEntryCreated($entry);
         }
         if ($processor !== null) {

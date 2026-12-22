@@ -5,7 +5,7 @@ import { renderPreview } from '../../js/src/preview.js';
 
 function render(markdown, respond) {
     const { window, $ } = setupDom('<textarea></textarea><div id="pane"></div>');
-    window.osTicketMarkdownConfig = respond ? { previewApiUrl: '/api/markdown-preview.php' } : {};
+    window.osTicketMarkdownConfig = respond ? { previewApiUrl: '/ajax.php/markdown/preview' } : {};
     $.ajax = (options) => respond(options);
     const editor = { textarea: $('textarea').val(markdown), previewPane: $('#pane') };
     renderPreview(editor);

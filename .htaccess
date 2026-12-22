@@ -1,23 +1,17 @@
-# Allow direct access to markdown-preview.php API endpoint
-# This overrides the parent directory's "Deny from all" and prevents rewrite routing
+# osTicket blocks web access to its include directory. The editor needs exactly
+# these two files.
+<FilesMatch "^markdown-editor\.(css|js)$">
+    <IfModule mod_authz_core.c>
+        Require all granted
+    </IfModule>
 
-<Files "markdown-preview.php">
-    # Override parent directory's Deny from all (Apache 2.4+)
-    Require all granted
-
-    # Fallback for Apache 2.2
+    # Apache 2.2, or 2.4 with mod_access_compat
+    <IfModule mod_access_compat.c>
+        Order allow,deny
+        Allow from all
+    </IfModule>
     <IfModule !mod_authz_core.c>
         Order allow,deny
         Allow from all
     </IfModule>
-
-    # Allow direct execution (prevent rewrite routing)
-    <IfModule mod_rewrite.c>
-        RewriteEngine Off
-    </IfModule>
-</Files>
-
-# Block direct access to log files (defense in depth)
-<FilesMatch "\.log$">
-    Require all denied
 </FilesMatch>

@@ -1,5 +1,7 @@
 <?php
 
+use MarkdownSupport\Format\MarkdownRenderer;
+
 // Only load if ThreadEntryBody exists (production environment)
 if (!class_exists('ThreadEntryBody')) {
     return;
@@ -17,14 +19,14 @@ require_once $autoload_file;
  * MarkdownThreadEntryBody - Markdown formatter for osTicket thread entries
  *
  * Extends ThreadEntryBody to provide Markdown-to-HTML rendering with:
- * - 2-layer XSS protection (Parsedown SafeMode + Format::sanitize())
+ * - 2-layer XSS protection (Parsedown SafeMode + Format::safe_html())
  * - Email/PDF export support
  * - Search indexing support
  * - Backward compatibility with text/html formats
  *
  * Security Architecture:
  * Layer 1: Parsedown SafeMode - Escapes inline HTML, blocks <script> tags
- * Layer 2: Format::sanitize() - Removes javascript: URLs and dangerous attributes
+ * Layer 2: Format::safe_html() - Removes javascript: URLs and dangerous attributes
  */
 class MarkdownThreadEntryBody extends ThreadEntryBody {
 
@@ -53,17 +55,12 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
             return '';
         }
 
-        // Initialize Parsedown with SafeMode
-        $parsedown = new Parsedown();
-        $parsedown->setSafeMode(true); // CRITICAL: XSS Prevention Layer 1
+        // CRITICAL: XSS Prevention Layer 1 - Parsedown SafeMode
+        $html = MarkdownRenderer::render($this->body);
 
-        // Convert Markdown to HTML
-        $html = $parsedown->text($this->body);
-
-        // CRITICAL: Layer 2 - Additional XSS prevention via Format::sanitize()
-        // This removes javascript: URLs (including URL-encoded variants) and
-        // strips dangerous HTML attributes
-        $html = Format::sanitize($html);
+        // CRITICAL: XSS Prevention Layer 2 - osTicket's own filter
+        // The HTML is already escaped, so it is not decoded again.
+        $html = Format::safe_html(Format::localizeInlineImages($html), array('decode' => false));
 
         // Handle different output modes
         switch ($output) {
