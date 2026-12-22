@@ -68,6 +68,9 @@ class MarkdownPlugin extends Plugin
     /** @var bool|null Whether osTicket can show Markdown entries; null before the check */
     private ?bool $markdownAvailable = null;
 
+    /** @var string[] Files of earlier versions that could not be cleaned up */
+    private array $remainingLegacyFiles = [];
+
     /**
      * Only one instance of this plugin makes sense
      */
@@ -86,6 +89,7 @@ class MarkdownPlugin extends Plugin
         $this->prepareCore();
 
         Signal::connect('model.deleted', [$this, 'onModelDeleted'], 'Plugin');
+        Signal::connect('threadentry.created', [$this->threadEntryHandler, 'keepSourceOfEditedEntry']);
     }
 
     /**
@@ -117,7 +121,7 @@ class MarkdownPlugin extends Plugin
         }
 
         $this->initializeServices();
-        (new LegacyFiles(__DIR__, dirname($this->getIncludeDir())))->remove();
+        $this->remainingLegacyFiles = (new LegacyFiles(__DIR__, dirname($this->getIncludeDir())))->remove();
         $this->markdownAvailable = $this->extendCoreClasses();
     }
 
@@ -260,6 +264,10 @@ class MarkdownPlugin extends Plugin
 
         if (!$installedVersion || version_compare($installedVersion, $currentVersion, '<')) {
             $this->getConfig()->set('installed_version', $currentVersion);
+
+            foreach ($this->remainingLegacyFiles as $file) {
+                error_log('[Markdown-Support] Cannot clean up, please check the upgrade notes in README.md: ' . $file);
+            }
         }
     }
 

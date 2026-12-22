@@ -12,11 +12,19 @@ namespace MarkdownSupport\Format;
  */
 final class MarkdownRenderer extends \Parsedown
 {
-    private const MAX_BYTES = 262144; // Four times the length of a stored entry
+    private const MAX_BYTES = 65535; // Length of a stored entry
+    private const MAX_ATTRIBUTE_BYTES = 262144;
     private const MAX_DEPTH = 100;
     private const MAX_SECONDS = 1.0;
 
+    /** Entries that take longer share a time budget per request */
+    private const SLOW_SECONDS = 0.1;
+    private const MAX_SLOW_SECONDS = 3.0;
+
+    private static float $slowSeconds = 0.0;
+
     private int $depth = 0;
+    private int $attributeBytes = 0;
     private float $deadline;
 
     public static function render(string $markdown): string
@@ -27,12 +35,21 @@ final class MarkdownRenderer extends \Parsedown
 
         $renderer = new self();
         $renderer->setSafeMode(true); // Escapes raw HTML and unsafe URLs
-        $renderer->deadline = microtime(true) + self::MAX_SECONDS;
+        $start = microtime(true);
+        $renderer->deadline = $start + max(
+            self::SLOW_SECONDS,
+            min(self::MAX_SECONDS, self::MAX_SLOW_SECONDS - self::$slowSeconds)
+        );
 
         try {
             return $renderer->text($markdown);
         } catch (RenderLimitException $e) {
             return self::asText($markdown);
+        } finally {
+            $seconds = microtime(true) - $start;
+            if ($seconds > self::SLOW_SECONDS) {
+                self::$slowSeconds += $seconds;
+            }
         }
     }
 
@@ -70,8 +87,79 @@ final class MarkdownRenderer extends \Parsedown
     }
 
     /**
-     * Same result as Parsedown for closed code, but without its slow expression.
-     * Markers without a counterpart stay text.
+     * Link references can repeat a long URL many times
+     */
+    protected function element(array $Element)
+    {
+        foreach ($Element['attributes'] ?? [] as $value) {
+            $this->attributeBytes += strlen((string) $value);
+        }
+        if ($this->attributeBytes > self::MAX_ATTRIBUTE_BYTES) {
+            throw new RenderLimitException('Markdown contains too many long links');
+        }
+
+        return parent::element($Element);
+    }
+
+    /**
+     * Parsedown calls this for each line that does not continue a block
+     */
+    protected function blockCode($Line, $Block = null)
+    {
+        $this->checkTime();
+
+        return parent::blockCode($Line, $Block);
+    }
+
+    protected function blockCodeContinue($Line, $Block)
+    {
+        $this->checkTime();
+
+        return parent::blockCodeContinue($Line, $Block);
+    }
+
+    protected function blockFencedCodeContinue($Line, $Block)
+    {
+        $this->checkTime();
+
+        return parent::blockFencedCodeContinue($Line, $Block);
+    }
+
+    protected function blockListContinue($Line, array $Block)
+    {
+        $this->checkTime();
+
+        return parent::blockListContinue($Line, $Block);
+    }
+
+    protected function blockQuoteContinue($Line, array $Block)
+    {
+        $this->checkTime();
+
+        return parent::blockQuoteContinue($Line, $Block);
+    }
+
+    protected function blockTableContinue($Line, array $Block)
+    {
+        $this->checkTime();
+
+        return parent::blockTableContinue($Line, $Block);
+    }
+
+    protected function blockFencedCode($Line)
+    {
+        $text = $Line['text'];
+        $length = strspn($text, $text[0]);
+        if ($length < 3 || strpos($text, '`', $length) !== false) {
+            return null;
+        }
+
+        return parent::blockFencedCode($Line);
+    }
+
+    /**
+     * Finds the closing marker with string functions. Same result as Parsedown for
+     * closed code; markers without a counterpart stay text.
      */
     protected function inlineCode($Excerpt)
     {
@@ -83,6 +171,7 @@ final class MarkdownRenderer extends \Parsedown
             $endLength = strspn($text, '`', $end);
             if ($endLength === $length) {
                 $code = trim(substr($text, $length, $end - $length), ' ');
+                $code = $code === '' ? ' ' : $code;
 
                 return [
                     'extent' => $end + $endLength,

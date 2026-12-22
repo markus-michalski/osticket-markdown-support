@@ -6,24 +6,17 @@ namespace MarkdownSupport\File;
 
 /**
  * Replaces files so that other requests see either the old or the new content
+ *
+ * If the directory is not writable or the file would get another owner, the
+ * existing file is overwritten instead.
  */
 final class AtomicFile
 {
     public static function write(string $file, string $content): bool
     {
-        $temporary = @tempnam(dirname($file), '.markdown-support-');
-        if ($temporary === false) {
-            return false;
-        }
+        $file = realpath($file) ?: $file;
 
-        $permissions = @fileperms($file);
-        $written = dirname($temporary) === dirname($file)
-            && @file_put_contents($temporary, $content) === strlen($content)
-            && @chmod($temporary, $permissions === false ? 0644 : $permissions & 0777)
-            && @rename($temporary, $file);
-
-        if (!$written) {
-            @unlink($temporary);
+        if (!self::replace($file, $content) && !self::overwrite($file, $content)) {
             return false;
         }
 
@@ -33,5 +26,43 @@ final class AtomicFile
         }
 
         return true;
+    }
+
+    private static function replace(string $file, string $content): bool
+    {
+        $temporary = dirname($file) . '/.markdown-support-' . bin2hex(random_bytes(8));
+        $handle = @fopen($temporary, 'x');
+        if ($handle === false) {
+            return false;
+        }
+
+        $written = fwrite($handle, $content) === strlen($content);
+        $written = fclose($handle) && $written;
+
+        if ($written && self::copyAttributes($file, $temporary) && @rename($temporary, $file)) {
+            return true;
+        }
+
+        @unlink($temporary);
+        return false;
+    }
+
+    private static function copyAttributes(string $from, string $to): bool
+    {
+        clearstatcache();
+        $original = @stat($from);
+        $copy = @stat($to);
+        if ($original === false || $copy === false) {
+            return false;
+        }
+
+        return ($original['uid'] === $copy['uid'] || @chown($to, $original['uid']))
+            && ($original['gid'] === $copy['gid'] || @chgrp($to, $original['gid']))
+            && @chmod($to, $original['mode'] & 0777);
+    }
+
+    private static function overwrite(string $file, string $content): bool
+    {
+        return is_writable($file) && @file_put_contents($file, $content, LOCK_EX) === strlen($content);
     }
 }

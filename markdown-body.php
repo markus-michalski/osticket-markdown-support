@@ -59,7 +59,7 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
         $html = MarkdownRenderer::render($this->body);
 
         // CRITICAL: XSS Prevention Layer 2 - osTicket's own filter
-        // It must not decode the HTML first: that would turn escaped text back into tags.
+        // The HTML is already escaped, so it is not decoded again.
         $html = Format::safe_html(Format::localizeInlineImages($html), array('decode' => false));
 
         // Handle different output modes

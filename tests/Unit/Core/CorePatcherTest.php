@@ -94,4 +94,14 @@ final class CorePatcherTest extends TestCase
 
         self::assertSame("<?php\n// different\n", file_get_contents($this->osTicket->threadFile));
     }
+
+    public function testIncompleteThreadClassStaysUnchanged(): void
+    {
+        $incomplete = substr(TemporaryOsTicket::THREAD_CLASS, 0, -10);
+        file_put_contents($this->osTicket->threadFile, $incomplete);
+
+        self::assertFalse($this->patcher->patchFromFormattedText());
+
+        self::assertSame($incomplete, file_get_contents($this->osTicket->threadFile));
+    }
 }

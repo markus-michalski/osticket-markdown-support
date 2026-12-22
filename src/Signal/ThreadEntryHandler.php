@@ -51,8 +51,6 @@ final class ThreadEntryHandler
         // Record entry for Markdown DB restoration (shutdown function)
         $this->forwardEntryToPostProcessor($entry);
 
-        $this->keepSourceOfEditedEntry($entry);
-
         // Detect and set format
         $format = $this->detectFormat();
 
@@ -86,8 +84,9 @@ final class ThreadEntryHandler
      *
      * osTicket saves an edited entry as a new one with the rendered HTML as body
      * and the format of the old entry. New entries never start out as Markdown.
+     * Entries can also be edited while the plugin is disabled.
      */
-    private function keepSourceOfEditedEntry(object $entry): void
+    public function keepSourceOfEditedEntry(object $entry): void
     {
         $source = $_POST['body'] ?? null;
         if (!is_string($source) || $source === '' || $this->getEntryFormat($entry) !== 'markdown') {

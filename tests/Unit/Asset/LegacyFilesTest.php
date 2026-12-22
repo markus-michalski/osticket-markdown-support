@@ -65,7 +65,7 @@ HTACCESS;
         file_put_contents($this->osTicket->root . '/api/http.php', '<?php');
         file_put_contents($this->pluginDir . '/markdown-preview.php', '<?php');
 
-        self::assertTrue($this->files->remove());
+        self::assertSame([], $this->files->remove());
 
         self::assertSame(
             [$this->osTicket->root . '/api/http.php'],
@@ -81,7 +81,7 @@ HTACCESS;
         $file = $this->osTicket->include . '/.htaccess';
         file_put_contents($file, 'Deny from all' . self::OLD_RULES . $own);
 
-        self::assertTrue($this->files->remove());
+        self::assertSame([], $this->files->remove());
 
         self::assertSame('Deny from all' . $own, file_get_contents($file));
     }
@@ -91,9 +91,21 @@ HTACCESS;
         $file = $this->osTicket->include . '/.htaccess';
         touch($file, 1000000000);
 
-        self::assertTrue($this->files->remove());
+        self::assertSame([], $this->files->remove());
 
         clearstatcache();
         self::assertSame(1000000000, filemtime($file));
+    }
+
+    public function testFilesThatCannotBeDeletedAreReported(): void
+    {
+        $file = $this->pluginDir . '/markdown-preview.php';
+        file_put_contents($file, '<?php');
+        chmod($this->pluginDir, 0555);
+
+        $remaining = $this->files->remove();
+        chmod($this->pluginDir, 0755);
+
+        self::assertSame([$file], $remaining);
     }
 }

@@ -460,7 +460,7 @@ MARKDOWN;
     }
 
     /**
-     * Escaped text must not become HTML again in the second layer
+     * Escaped characters are displayed as written
      *
      * @dataProvider escapedTextProvider
      */

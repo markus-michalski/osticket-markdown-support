@@ -10,6 +10,7 @@ use Ticket;
 use ReflectionClass;
 use MarkdownSupport\Config\ConfigCache;
 use MarkdownSupport\Tests\Support\FakeDatabase;
+use MarkdownSupport\Tests\Support\FakeThreadEntry;
 use MarkdownSupport\Tests\Support\TemporaryOsTicket;
 
 require_once __DIR__ . '/../Support/database-functions.php';
@@ -227,9 +228,31 @@ class PluginBootstrapTest extends TestCase
 
         $this->assertContains('markdown', ThreadEntryBody::$types);
         $this->assertStringContainsString("case 'markdown':", file_get_contents(INCLUDE_DIR . 'class.thread.php'));
-        foreach (['ajax.scp', 'ajax.client', 'object.view', 'threadentry.created'] as $signal) {
+        foreach (['ajax.scp', 'ajax.client', 'object.view'] as $signal) {
             $this->assertEmpty(Signal::getHandlers($signal), $signal);
         }
+    }
+
+    public function testEditedEntryKeepsItsSourceWhileThePluginIsDisabled(): void
+    {
+        FakeDatabase::$updates = [];
+        $_POST = ['body' => '**a**'];
+        $this->plugin->init();
+
+        Signal::send('threadentry.created', new FakeThreadEntry(3, 'N', '<p><strong>a</strong></p>', 'markdown'));
+        $_POST = [];
+
+        $this->assertSame([3 => ['body' => '**a**']], FakeDatabase::$updates);
+    }
+
+    public function testFilesOfEarlierVersionsAreRemoved(): void
+    {
+        $file = dirname(INCLUDE_DIR) . '/api/markdown-preview.php';
+        file_put_contents($file, '<?php');
+
+        $this->plugin->init();
+
+        $this->assertFileDoesNotExist($file);
     }
 
     public function testEditorIsNotOfferedIfOsTicketCannotShowMarkdown(): void

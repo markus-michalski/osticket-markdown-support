@@ -342,6 +342,23 @@ if (!class_exists('Format', false)) {
 }
 
 /**
+ * Mock Http: osTicket sends the response and exits
+ */
+class HttpResponse extends \Exception {
+}
+
+class Http {
+    public static function response($code, $content = false, $contentType = 'text/html', $charset = 'UTF-8') {
+        throw new HttpResponse((string) $content, $code);
+    }
+}
+
+if (!class_exists('Http', false)) {
+    class_alias(HttpResponse::class, 'HttpResponse');
+    class_alias(Http::class, 'Http');
+}
+
+/**
  * Mock Signal system (osTicket's event system)
  */
 class Signal {

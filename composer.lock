@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "50b691936ee41c15935fe98057963bb0",
+    "content-hash": "d9a92c4e0bc7c0d012d094a9a6d1280d",
     "packages": [
         {
             "name": "erusev/parsedown",
@@ -1999,5 +1999,5 @@
         "php": ">=7.4"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.6.0"
+    "plugin-api-version": "2.11.0"
 }

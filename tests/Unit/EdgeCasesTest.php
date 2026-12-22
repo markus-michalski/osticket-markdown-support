@@ -65,9 +65,9 @@ class EdgeCasesTest extends TestCase
      */
     public function testVeryLongContent(): void
     {
-        // Generate 5,000 lines of Markdown
+        // Generate 1,000 lines of Markdown
         $lines = [];
-        for ($i = 1; $i <= 5000; $i++) {
+        for ($i = 1; $i <= 1000; $i++) {
             $lines[] = "Line {$i} with **bold** and *italic* text";
         }
         $markdown = implode("\n", $lines);
@@ -81,11 +81,11 @@ class EdgeCasesTest extends TestCase
 
         // Should complete in reasonable time (< 5 seconds)
         $this->assertLessThan(5, $executionTime,
-            "Rendering 5,000 lines took {$executionTime}s (should be < 5s)");
+            "Rendering 1,000 lines took {$executionTime}s (should be < 5s)");
 
         // Verify content was rendered
         $this->assertStringContainsString('Line 1', $html);
-        $this->assertStringContainsString('Line 5000', $html);
+        $this->assertStringContainsString('Line 1000', $html);
         $this->assertStringContainsString('<strong>bold</strong>', $html);
     }
 

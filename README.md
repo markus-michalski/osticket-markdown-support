@@ -58,7 +58,7 @@ git clone https://github.com/markus-michalski/osticket-markdown-support.git mark
 3. Find **"Markdown Support"** in the list
 4. Click **"Enable"**
 
-The plugin adds a Markdown case to `include/class.thread.php`, so the web server needs write access to that file and to `include/`. The change is applied again after an osTicket update and removed when you delete the plugin.
+The plugin adds a Markdown case to `include/class.thread.php`, so the web server needs write access to that file. The change is applied again after an osTicket update and removed when you delete the plugin.
 
 ### Step 3: Configure Plugin (Optional)
 
@@ -125,6 +125,14 @@ The `.htaccess` file in the plugin directory allows access to the editor's CSS a
 1. Check that the `.htaccess` file was uploaded to `include/plugins/markdown-support/`
 2. Check that Apache evaluates it (`AllowOverride All`)
 3. With nginx, allow access to `css/markdown-editor.css` and `js/markdown-editor.js` in the plugin directory
+
+### Upgrading from 2.2.2 or earlier
+
+The plugin deletes files that it no longer uses. If the web server has no permission to do this, delete them manually:
+
+- `api/markdown-preview.php`
+- `include/plugins/markdown-support/markdown-preview.php`
+- `include/class.thread.php.markdown-backup`
 
 ### Disabling or deleting the plugin
 

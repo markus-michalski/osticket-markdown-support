@@ -49,4 +49,37 @@ final class PreviewControllerTest extends TestCase
 
         self::assertStringContainsString('<img src="http://x" alt="a" title="one two" />', $data['html']);
     }
+
+    /**
+     * @dataProvider loginProvider
+     */
+    public function testLoginIsRequired(string $method, string $user, int $status): void
+    {
+        $_POST = ['markdown' => 'a'];
+        $GLOBALS[$user] = new \stdClass();
+
+        try {
+            (new PreviewController())->$method();
+            self::fail('No response');
+        } catch (\HttpResponse $response) {
+            self::assertSame($status, $response->getCode());
+            self::assertSame($status === 200, json_decode($response->getMessage(), true)['success']);
+        } finally {
+            $_POST = [];
+            unset($GLOBALS[$user]);
+        }
+    }
+
+    /**
+     * @return array<string, array{string, string, int}>
+     */
+    public static function loginProvider(): array
+    {
+        return [
+            'agent' => ['forAgent', 'thisstaff', 200],
+            'client' => ['forClient', 'thisclient', 200],
+            'client on agent route' => ['forAgent', 'thisclient', 403],
+            'agent on client route' => ['forClient', 'thisstaff', 403],
+        ];
+    }
 }

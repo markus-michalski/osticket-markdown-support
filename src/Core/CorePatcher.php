@@ -61,7 +61,9 @@ final class CorePatcher
         try {
             $reflection = new \ReflectionClass('ThreadEntryBody');
             $typesProperty = $reflection->getProperty('types');
-            $typesProperty->setAccessible(true);
+            if (PHP_VERSION_ID < 80100) {
+                $typesProperty->setAccessible(true);
+            }
 
             $types = $typesProperty->getValue();
 
@@ -113,6 +115,12 @@ final class CorePatcher
             return false;
         }
 
+        // The file may be incomplete while osTicket is being updated
+        if (!$this->isValidPhp($patchedContent)) {
+            $this->log('Error: class.thread.php is incomplete');
+            return false;
+        }
+
         // Write patched file
         if (!AtomicFile::write($threadFile, $patchedContent)) {
             $this->log('Error: Failed to write patched file');
@@ -149,6 +157,16 @@ final class CorePatcher
         }
 
         return true;
+    }
+
+    private function isValidPhp(string $code): bool
+    {
+        try {
+            token_get_all($code, TOKEN_PARSE);
+            return true;
+        } catch (\ParseError $e) {
+            return false;
+        }
     }
 
     private function removeOldBackup(): void

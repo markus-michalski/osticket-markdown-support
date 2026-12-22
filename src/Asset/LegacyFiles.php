@@ -27,44 +27,31 @@ final class LegacyFiles
     }
 
     /**
-     * @return bool True if nothing is left
+     * @return string[] Files that have to be deleted or changed manually
      */
-    public function remove(): bool
+    public function remove(): array
     {
-        $api = $this->removeFile($this->osticketRoot . '/api/markdown-preview.php');
-        $plugin = $this->removeFile($this->pluginDir . '/markdown-preview.php');
-
-        return $this->removeHtaccessRules() && $api && $plugin;
-    }
-
-    private function removeFile(string $file): bool
-    {
-        if (!is_file($file) || @unlink($file)) {
-            return true;
+        $remaining = [];
+        foreach ([$this->osticketRoot . '/api', $this->pluginDir] as $directory) {
+            $file = $directory . '/markdown-preview.php';
+            if (is_file($file) && !@unlink($file)) {
+                $remaining[] = $file;
+            }
         }
 
-        error_log('[Markdown-Support] Please delete this file, it is no longer used: ' . $file);
-        return false;
+        $htaccess = $this->osticketRoot . '/include/.htaccess';
+        if (!$this->removeRules($htaccess)) {
+            $remaining[] = $htaccess;
+        }
+
+        return $remaining;
     }
 
-    private function removeHtaccessRules(): bool
+    private function removeRules(string $file): bool
     {
-        $file = $this->osticketRoot . '/include/.htaccess';
         $content = is_file($file) ? @file_get_contents($file) : '';
-        if ($content === false) {
-            return false;
-        }
+        $newContent = $content === false ? null : preg_replace(self::HTACCESS_RULES, '', $content);
 
-        $newContent = preg_replace(self::HTACCESS_RULES, '', $content);
-        if ($newContent === null || $newContent === $content) {
-            return $newContent !== null;
-        }
-
-        if (!AtomicFile::write($file, $newContent)) {
-            error_log('[Markdown-Support] Cannot remove the rules for plugins from ' . $file);
-            return false;
-        }
-
-        return true;
+        return $newContent !== null && ($newContent === $content || AtomicFile::write($file, $newContent));
     }
 }
