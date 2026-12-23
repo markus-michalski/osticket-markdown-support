@@ -41,7 +41,8 @@ jobs:
           done
 
       - name: Run PHPUnit Tests
-        run: vendor/bin/phpunit --testdox
+        # Fails if the run is cut short: a call to exit() in tested code ends PHPUnit with exit code 0
+        run: composer test:ci
 
   javascript:
     name: JavaScript Tests

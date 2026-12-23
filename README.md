@@ -4,7 +4,7 @@
 
 ## Overview
 
-Adds Markdown formatting support to osTicket 1.18.x ticket threads with a user-friendly editor interface, live preview, and automatic format detection.
+Adds Markdown formatting support to osTicket 1.18.0–1.18.5 ticket threads with a user-friendly editor interface, live preview, and automatic format detection.
 
 Perfect for support teams who prefer Markdown's simplicity over HTML WYSIWYG editors, especially for technical documentation, code snippets, and API integrations.
 
@@ -30,7 +30,7 @@ Perfect for support teams who prefer Markdown's simplicity over HTML WYSIWYG edi
 
 ## Requirements
 
-- osTicket **1.18.x**
+- osTicket **1.18.0–1.18.5**
 - PHP **7.4+** (recommended: PHP 8.1+)
 - jQuery (included in osTicket)
 
@@ -49,7 +49,11 @@ Perfect for support teams who prefer Markdown's simplicity over HTML WYSIWYG edi
 ```bash
 cd /path/to/osticket/include/plugins
 git clone https://github.com/markus-michalski/osticket-markdown-support.git markdown-support
+cd markdown-support
+composer install --no-dev
 ```
+
+The repository does not contain the `vendor/` folder, so the plugin stays inactive without `composer install` (the release ZIP already contains it). Run the command again after an update with `git pull` if the dependencies have changed.
 
 ### Step 2: Enable Plugin in osTicket
 
@@ -150,7 +154,8 @@ tail -f /path/to/osticket/include/ost-errors.log
 
 Common issues:
 - `Parsedown.php not found` → Re-download plugin from releases
-- `ThreadEntryBody class not found` → osTicket version mismatch (requires 1.18.x)
+- `ThreadEntryBody class not found` → osTicket version mismatch (requires 1.18.0–1.18.5)
+- `[Markdown-Support] vendor/autoload.php not found` (in the PHP error log) → Run `composer install --no-dev` in the plugin folder or use the release ZIP
 
 ### Editor not appearing on "New Ticket" form
 

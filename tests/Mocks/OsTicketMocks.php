@@ -170,6 +170,25 @@ if (!class_exists('TextboxField', false)) {
 }
 
 /**
+ * Mock SectionBreakField class: shows its label and hint, has no value
+ */
+class SectionBreakField extends MockFormField {
+    private $config;
+
+    public function __construct($config) {
+        $this->config = $config;
+    }
+
+    public function get($name) {
+        return $this->config[$name] ?? null;
+    }
+}
+
+if (!class_exists('SectionBreakField', false)) {
+    class_alias(SectionBreakField::class, 'SectionBreakField');
+}
+
+/**
  * Mock VisibilityConstraint class
  */
 class VisibilityConstraint {
@@ -201,7 +220,7 @@ if (!class_exists('Q', false)) {
  * Mock ThreadEntryBody base class
  */
 class ThreadEntryBody {
-    protected $body;
+    public $body;
     protected $type;
     protected $options;
 
@@ -250,6 +269,44 @@ class ThreadEntryBody {
 // Make ThreadEntryBody available globally
 if (!class_exists('ThreadEntryBody', false)) {
     class_alias(ThreadEntryBody::class, 'ThreadEntryBody');
+}
+
+/**
+ * Mock TextThreadEntryBody: escapes its source in every output, like osTicket 1.18
+ */
+class TextThreadEntryBody extends ThreadEntryBody {
+    public function __construct($body, $options=array()) {
+        parent::__construct($body, 'text', $options);
+    }
+
+    public function getClean() {
+        return self::escape(trim($this->body));
+    }
+
+    public function toHtml() {
+        return $this->display('html');
+    }
+
+    public function display($output=false) {
+        $escaped = self::escape($this->body);
+        switch ($output) {
+        case 'html':
+        case 'email':
+            return '<div style="white-space:pre-wrap">' . $escaped . '</div>';
+        case 'pdf':
+            return nl2br($escaped);
+        default:
+            return '<pre>' . $escaped . '</pre>';
+        }
+    }
+
+    private static function escape($text) {
+        return htmlspecialchars($text, ENT_COMPAT | ENT_HTML401, 'UTF-8', false);
+    }
+}
+
+if (!class_exists('TextThreadEntryBody', false)) {
+    class_alias(TextThreadEntryBody::class, 'TextThreadEntryBody');
 }
 
 /**
@@ -304,6 +361,13 @@ class Format {
         }
 
         return $html;
+    }
+
+    /**
+     * Remove emoji that osTicket's database cannot store (excerpt of the ranges)
+     */
+    public static function strip_emoticons($text) {
+        return preg_replace('/[\x{1F300}-\x{1F6FF}\x{2702}-\x{27B0}\x{B0}\x{BA}]/u', '', $text);
     }
 
     /**

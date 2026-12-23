@@ -11,7 +11,7 @@ composer install
 ## Requirements
 
 - PHP 7.4+ (recommended: 8.1+)
-- osTicket 1.18.x (for integration testing)
+- osTicket 1.18.0–1.18.5 (for integration testing)
 - Composer
 
 ## Code Style
@@ -50,6 +50,8 @@ views/                          # Template overrides
 # Run specific test file
 ./vendor/bin/phpunit tests/Unit/SomeTest.php
 ```
+
+`composer test:ci` runs all tests like the CI and exits with an error if the run is cut short, for example by `exit` in tested code; plain `phpunit` does not.
 
 ## CI
 

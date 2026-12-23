@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Markdown Support Plugin for osTicket 1.18.x
+ * Markdown Support Plugin for osTicket 1.18.0–1.18.5
  *
  * Adds Markdown formatting support for ticket threads using a reflection-based
  * approach that doesn't require core file modifications.
@@ -31,8 +31,10 @@ if (file_exists(__DIR__ . '/config.php')) {
     require_once __DIR__ . '/config.php';
 }
 
-// Load new service classes
-require_once __DIR__ . '/vendor/autoload.php';
+// Load the service classes; vendor/ is not part of the Git repository
+if (is_file(__DIR__ . '/vendor/autoload.php')) {
+    require_once __DIR__ . '/vendor/autoload.php';
+}
 
 use MarkdownSupport\Config\ConfigCache;
 use MarkdownSupport\Core\CorePatcher;
@@ -89,7 +91,10 @@ class MarkdownPlugin extends Plugin
         $this->prepareCore();
 
         Signal::connect('model.deleted', [$this, 'onModelDeleted'], 'Plugin');
-        Signal::connect('threadentry.created', [$this->threadEntryHandler, 'keepSourceOfEditedEntry']);
+
+        if (self::hasDependencies()) {
+            Signal::connect('threadentry.created', [$this->threadEntryHandler, 'keepSourceOfEditedEntry']);
+        }
     }
 
     /**
@@ -97,6 +102,15 @@ class MarkdownPlugin extends Plugin
      */
     public function bootstrap(): void
     {
+        // Not logged by init(), which also runs if the plugin is disabled
+        if (!self::hasDependencies()) {
+            error_log(
+                '[Markdown-Support] vendor/autoload.php not found. '
+                . 'Run `composer install --no-dev` in the plugin folder. The plugin stays inactive.'
+            );
+            return;
+        }
+
         $this->prepareCore();
         $this->populateConfigCache();
         $this->checkVersion();
@@ -120,9 +134,25 @@ class MarkdownPlugin extends Plugin
             return;
         }
 
-        $this->initializeServices();
-        $this->remainingLegacyFiles = (new LegacyFiles(__DIR__, dirname($this->getIncludeDir())))->remove();
+        if (self::hasDependencies()) {
+            $this->initializeServices();
+            $this->remainingLegacyFiles = (new LegacyFiles(__DIR__, dirname($this->getIncludeDir())))->remove();
+        } else {
+            // Existing Markdown entries could not be opened without the core patch
+            require_once __DIR__ . '/src/File/AtomicFile.php';
+            require_once __DIR__ . '/src/Core/CorePatcher.php';
+            $this->corePatcher = new CorePatcher($this->getIncludeDir());
+        }
+
         $this->markdownAvailable = $this->extendCoreClasses();
+    }
+
+    /**
+     * Whether the Composer autoloader exists; a Git clone does not contain it
+     */
+    private static function hasDependencies(): bool
+    {
+        return is_file(__DIR__ . '/vendor/autoload.php');
     }
 
     private function getIncludeDir(): string
@@ -163,7 +193,7 @@ class MarkdownPlugin extends Plugin
             'show_toolbar' => $config->get('show_toolbar') ?? true,
             'installed_version' => $config->get('installed_version') ?? '',
             'auto_convert_to_markdown' => $config->get('auto_convert_to_markdown') ?? false,
-            'auto_detect_threshold' => 5,
+            'auto_detect_threshold' => \MarkdownDetector::DEFAULT_THRESHOLD,
         ]);
     }
 
@@ -201,6 +231,9 @@ class MarkdownPlugin extends Plugin
     {
         // Asset injection when viewing tickets
         Signal::connect('object.view', [$this, 'onObjectView']);
+
+        // Source and format of messages from API requests
+        Signal::connect('ticket.create.before', [$this, 'onTicketCreateBefore']);
 
         // Format correction after thread entry creation
         Signal::connect('threadentry.created', [$this, 'onThreadEntryCreated']);
@@ -276,10 +309,10 @@ class MarkdownPlugin extends Plugin
      */
     private function registerMarkdownBodyClass(): void
     {
-        $bodyFile = __DIR__ . '/markdown-body.php';
+        $bodyFile = __DIR__ . (self::hasDependencies() ? '/markdown-body.php' : '/markdown-body-fallback.php');
 
         if (!file_exists($bodyFile)) {
-            error_log('[Markdown-Support] Warning: markdown-body.php not found');
+            error_log('[Markdown-Support] Warning: ' . basename($bodyFile) . ' not found');
             return;
         }
 
@@ -412,6 +445,17 @@ class MarkdownPlugin extends Plugin
         }
 
         $this->assetInjector->injectAssets();
+    }
+
+    /**
+     * Signal handler for ticket.create.before
+     *
+     * @param mixed $object Always null
+     * @param mixed $vars Ticket data
+     */
+    public function onTicketCreateBefore($object, $vars): void
+    {
+        $this->threadEntryHandler->onTicketCreateBefore($object, $vars);
     }
 
     /**

@@ -31,6 +31,11 @@
   },
   "scripts": {
     "test": "phpunit",
+    "test:ci": [
+      "@php -r \"@unlink('build/phpunit-junit.xml');\"",
+      "phpunit --testdox --log-junit build/phpunit-junit.xml",
+      "@php tests/bin/check-test-run.php build/phpunit-junit.xml"
+    ],
     "test:unit": "phpunit --testsuite=Unit",
     "test:security": "phpunit --testsuite=Security --colors=always",
     "test:integration": "phpunit --testsuite=Integration",

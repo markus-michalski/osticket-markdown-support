@@ -119,15 +119,44 @@ final class AssetInjectorTest extends TestCase
         $this->assertSame($buffer, $result);
     }
 
-    /** @test */
-    public function it_appends_assets_when_no_closing_tags_found(): void
+    /**
+     * @test
+     * @dataProvider nonHtmlOutputProvider
+     */
+    public function it_leaves_output_without_an_html_document_unchanged(string $buffer): void
     {
         $injector = new AssetInjector('/plugins/markdown-support', $this->configCache);
-        $buffer = '<div>Incomplete HTML';
+
+        $this->assertSame($buffer, $injector->injectAssetsIntoOutput($buffer));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public function nonHtmlOutputProvider(): array
+    {
+        return [
+            'empty output' => [''],
+            'PDF data' => ["%PDF-1.4\n%\xE2\xE3\xCF\xD3\n1 0 obj\n<< /Type /Catalog >>\n%%EOF\n"],
+            'PDF data containing HTML closing tags' => [
+                "%PDF-1.4\n(<html><head></head><body></body></html>)\n%%EOF\n",
+            ],
+            'CSV export quoting an HTML mail' => [
+                "Ticket,Subject\n1,\"<html><body>Hello</body></html>\"\n",
+            ],
+            'HTML fragment' => ['<div>Incomplete HTML'],
+            'fragment with a closing body tag' => ['<p>Quoted </body> tag</p>'],
+        ];
+    }
+
+    /** @test */
+    public function it_injects_into_a_document_with_doctype_and_leading_whitespace(): void
+    {
+        $injector = new AssetInjector('/plugins/markdown-support', $this->configCache);
+        $buffer = "\xEF\xBB\xBF\r\n<!DOCTYPE html>\n<HTML lang=\"de\"><HEAD></HEAD><BODY></BODY></HTML>";
 
         $result = $injector->injectAssetsIntoOutput($buffer);
 
-        $this->assertStringStartsWith($buffer, $result);
         $this->assertStringContainsString('osTicketMarkdownConfig', $result);
     }
 

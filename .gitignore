@@ -5,6 +5,7 @@
 .phpunit.cache/
 coverage/
 .phpunit.result.cache
+/build/
 
 # IDE
 .idea/

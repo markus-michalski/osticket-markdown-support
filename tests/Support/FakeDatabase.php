@@ -15,8 +15,15 @@ final class FakeDatabase
     /** @var string[] Queries that change entries by their format */
     public static array $queries = [];
 
+    /** Whether queries fail */
+    public static bool $fail = false;
+
     public static function query(string $sql): bool
     {
+        if (self::$fail) {
+            return false;
+        }
+
         if (preg_match('/ WHERE format = "\w+"$/', $sql)) {
             self::$queries[] = $sql;
             return true;

@@ -11,24 +11,35 @@
  */
 class MarkdownDetector
 {
+    /** Minimum confidence score to treat text as Markdown */
+    public const DEFAULT_THRESHOLD = 10;
+
     /**
      * Markdown syntax patterns for detection
      * Each pattern has a weight for confidence scoring
+     *
+     * Italic, inline code, blockquotes and horizontal rules also occur in plain
+     * text, so each of them is below the threshold. The last three stay below it
+     * in pairs as well (quoted emails, signatures, backticks as apostrophes).
+     *
+     * Repeated groups have to be possessive: otherwise long text exhausts the
+     * stack of the PCRE JIT compiler, and the pattern finds nothing at all.
      */
     private $patterns = [
-        // Headers (# Heading)
+        // Headers (# Heading); a single # needs a blank line or the end of the text
+        // after it, because it also starts comments in scripts
         'headers' => [
-            'pattern' => '/^#{1,6}\s+.+$/m',
+            'pattern' => '/^(?:#{2,6}[ \t]+\S|#[ \t]+\S.*+(?:\z|\n[ \t\r]*+(?:\n|\z)))/m',
             'weight' => 15
         ],
-        // Bold (**text**)
+        // Bold (**text**), but not 2**3 or src/**/x
         'bold' => [
-            'pattern' => '/\*\*[^*]+\*\*/',
+            'pattern' => '/(?<![\w\/])\*\*(?=[^\s*])(?:[^*\n]++|\n(?![ \t\r]*\n))++(?<!\s)\*\*(?![\w\/])/',
             'weight' => 10
         ],
-        // Italic (*text* or _text_)
+        // Italic (*text*), but not 5*3
         'italic' => [
-            'pattern' => '/(?<!\*)\*(?!\*)([^*]+)(?<!\*)\*(?!\*)/',
+            'pattern' => '/(?<![\w*\/])\*(?=[^\s*])[^*\n]+(?<!\s)\*(?![\w*\/])/',
             'weight' => 8
         ],
         // Code blocks (```code```)
@@ -41,30 +52,37 @@ class MarkdownDetector
             'pattern' => '/`[^`]+`/',
             'weight' => 5
         ],
-        // Unordered lists (- item or * item)
+        // Unordered lists (- item or * item), at least two items. Up to 50 indented
+        // lines (nested items, continuation lines) can be between them, and a single
+        // blank line before each line.
         'unordered_lists' => [
-            'pattern' => '/^[\*\-]\s+.+$/m',
+            'pattern' => '/^([*\-])[ \t]+\S.*+\n'
+                . '(?:(?:[ \t\r]*+\n)?+[ \t]++\S.*+\n){0,50}+(?:[ \t\r]*+\n)?+\1[ \t]+\S/m',
             'weight' => 12
         ],
-        // Ordered lists (1. item)
+        // Ordered lists (1. item, 2. item), at least two items; a single one can be a
+        // date. Same rule for the lines between them.
         'ordered_lists' => [
-            'pattern' => '/^\d+\.\s+.+$/m',
+            'pattern' => '/^1\.[ \t]+\S.*+\n'
+                . '(?:(?:[ \t\r]*+\n)?+[ \t]++\S.*+\n){0,50}+(?:[ \t\r]*+\n)?+2\.[ \t]+\S/m',
             'weight' => 12
         ],
-        // Links ([text](url))
+        // Links ([text](url)), the target has to be a URL or a path
         'links' => [
-            'pattern' => '/\[([^\]]+)\]\(([^\)]+)\)/',
+            'pattern' => '/\[[^\[\]\n]+\]\(<?'
+                . '(?:(?:https?|ftp):\/\/|(?:mailto|tel|cid):|www\.|\.{0,2}\/|[\w.\/\-]+\.[a-z][a-z0-9]{1,4}(?=[)?#> \t]))'
+                . '[^\s)]*(?:[ \t]+["\'][^"\'\n]*["\'])?\)/i',
             'weight' => 15
         ],
         // Blockquotes (> text)
         'blockquotes' => [
-            'pattern' => '/^>\s+.+$/m',
-            'weight' => 10
+            'pattern' => '/^>[ \t]+\S/m',
+            'weight' => 4
         ],
         // Horizontal rules (---)
         'horizontal_rules' => [
-            'pattern' => '/^---+$/m',
-            'weight' => 5
+            'pattern' => '/^---+\r?$/m',
+            'weight' => 4
         ]
     ];
 
@@ -86,7 +104,7 @@ class MarkdownDetector
      * @param int $threshold Minimum confidence score (0-100) to return true
      * @return bool True if Markdown syntax detected with confidence >= threshold
      */
-    public function hasMarkdownSyntax($text, $threshold = 5)
+    public function hasMarkdownSyntax($text, $threshold = self::DEFAULT_THRESHOLD)
     {
         if (empty(trim($text))) {
             return false;
@@ -119,13 +137,9 @@ class MarkdownDetector
         $maxPossibleWeight = 100;
 
         foreach ($this->patterns as $name => $config) {
-            $pattern = $config['pattern'];
             $weight = $config['weight'];
 
-            // Count matches
-            $matchCount = preg_match_all($pattern, $text, $matches);
-
-            if ($matchCount > 0) {
+            if (count($this->findMatches($name, $config['pattern'], $text)) > 0) {
                 // Add weight (cap at pattern's max weight even for multiple matches)
                 $totalWeight += $weight;
             }
@@ -148,19 +162,41 @@ class MarkdownDetector
         $features = [];
 
         foreach ($this->patterns as $name => $config) {
-            $pattern = $config['pattern'];
-            $matchCount = preg_match_all($pattern, $text, $matches);
+            $matches = $this->findMatches($name, $config['pattern'], $text);
 
-            if ($matchCount > 0) {
+            if (count($matches) > 0) {
                 $features[$name] = [
-                    'count' => $matchCount,
+                    'count' => count($matches),
                     'weight' => $config['weight'],
-                    'matches' => $matches[0] ?? []
+                    'matches' => $matches
                 ];
             }
         }
 
         return $features;
+    }
+
+    /**
+     * Find all matches of a pattern
+     *
+     * @param string $name Name of the pattern
+     * @param string $pattern Regular expression
+     * @param string $text Text to analyze
+     * @return string[] Matches, empty if PCRE cannot evaluate the pattern
+     */
+    private function findMatches($name, $pattern, $text)
+    {
+        if (preg_match_all($pattern, $text, $matches) === false) {
+            error_log(sprintf(
+                '[Markdown-Support] Markdown pattern "%s" failed for a text of %d bytes (PCRE error %d)',
+                $name,
+                strlen($text),
+                preg_last_error()
+            ));
+            return [];
+        }
+
+        return $matches[0];
     }
 
     /**

@@ -9,36 +9,47 @@ namespace MarkdownSupport\Tests\Support;
  */
 final class FakeThreadEntry
 {
-    private int $id;
-    private string $type;
-    private string $body;
-    private string $format;
+    /** @var array<string, mixed> Loaded database row, public in osTicket's models */
+    public array $ht;
+
+    /** @var object|null Body object cached by osTicket */
+    public ?object $_body = null;
 
     public function __construct(int $id, string $type, string $body, string $format = 'html')
     {
-        $this->id = $id;
-        $this->type = $type;
-        $this->body = $body;
-        $this->format = $format;
+        $this->ht = ['id' => $id, 'type' => $type, 'body' => $body, 'format' => $format];
     }
 
     public function getId(): int
     {
-        return $this->id;
+        return $this->ht['id'];
     }
 
     public function getType(): string
     {
-        return $this->type;
+        return $this->ht['type'];
     }
 
     public function getBody(): string
     {
-        return $this->body;
+        return $this->ht['body'];
     }
 
     public function get(string $field): string
     {
-        return $field === 'format' ? $this->format : '';
+        return (string) ($this->ht[$field] ?? '');
+    }
+
+    /**
+     * Body object as osTicket's getBody() creates and caches it
+     */
+    public function getBodyObject(): object
+    {
+        if ($this->_body === null) {
+            $class = $this->ht['format'] === 'markdown' ? \MarkdownThreadEntryBody::class : \TextThreadEntryBody::class;
+            $this->_body = new $class($this->ht['body']);
+        }
+
+        return $this->_body;
     }
 }
