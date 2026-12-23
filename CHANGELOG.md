@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - The client form for new tickets (`open.php`) offers the Markdown editor. Visitors who are not signed in have no preview, because it requires a login; if they switch from Markdown to HTML, their text is not rendered
+- A security policy (`.github/SECURITY.md`) describes how to report a vulnerability privately
 
 ### Changed
 - **Breaking:** the plugin requires PHP 8.2 or newer (tested with 8.2, 8.3 and 8.4). On older versions it stays inactive, gives the reason in the PHP error log and in its configuration form, and existing Markdown entries show their source. Entries edited in this state become text entries
@@ -27,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Embedded videos become links when switching from HTML to Markdown; so far they were removed
 - CI fails when the PHPUnit run is cut short, for example by `exit` in tested code
 - CI checks the PHP code style (PSR-12)
+- CI uses GitHub Actions pinned to commit SHAs, and Dependabot keeps them up to date
 - Markdown auto-detection needs a clearer signal, also in web forms: lists need at least two items of the same level (nested items and indented lines can be between them), a heading with a single `#` needs a blank line or the end of the text after it, and italic text, inline code, quotes or horizontal rules alone are no longer enough
 - With auto-convert on, tickets created over the API are now converted, too; send the format `text` for machine-generated text that has to stay as it is
 - Plain-text API messages with the format `html` stay text, and HTML API messages with the format `markdown` stay HTML; so far only the format of the stored entry was changed
