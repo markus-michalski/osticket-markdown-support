@@ -261,6 +261,7 @@ class MarkdownDetectorTest extends TestCase
             'indented text without second list item' => ["- a\n  more\n  - b\nText"],
             'list items with two blank lines' => ["- a\n\n\n- b"],
             'numbers with unindented text' => ["1. Januar\nText\n2. Februar"],
+            '51 lines between two list items' => ["- a\n" . str_repeat("  more\n", 51) . '- b'],
             'English sentence' => ["Hi,\n\nI can't log in since May 1. It says \"error\" (code 5).\n\nThanks - John"],
         ];
     }
@@ -298,6 +299,7 @@ class MarkdownDetectorTest extends TestCase
             'list item with continuation line' => ["- a\n  more\n- b"],
             'ordered list with continuation line' => ["1. eins\n   mehr\n2. zwei"],
             'list items with paragraphs' => ["1. a\n\n   more\n\n2. b"],
+            '50 lines between two list items' => ["- a\n" . str_repeat("  more\n", 50) . '- b'],
             'long bold text' => ["**Error** in the log\n\n**Log:\n" . str_repeat("some log line\n", 1000)],
         ];
     }
