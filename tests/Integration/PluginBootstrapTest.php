@@ -435,6 +435,23 @@ class PluginBootstrapTest extends TestCase
     }
 
     /**
+     * @runInSeparateProcess
+     * @testWith [true, "true"]
+     *           [false, "false"]
+     */
+    public function testAgentsGetCompactEditorsOnlyWithRichText(bool $richText, string $expected): void
+    {
+        define('OSTSCPINC', true);
+        \OsticketConfig::$richText = $richText;
+        $this->plugin->bootstrap();
+
+        ob_start();
+        Signal::send('object.view', new Ticket(123, 'TEST-123'));
+
+        $this->assertStringContainsString('"compactEditors":' . $expected, ob_get_clean());
+    }
+
+    /**
      * Test 18: Bootstrap loads all dependencies
      */
     public function testBootstrapLoadsAllDependencies(): void
