@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MarkdownSupport\Tests\Unit\Http;
 
+use MarkdownSupport\Format\StoredHtml;
 use MarkdownSupport\Http\MarkdownPostProcessor;
 use MarkdownSupport\Tests\Support\FakeDatabase;
 use PHPUnit\Framework\TestCase;
@@ -22,7 +23,7 @@ final class MarkdownPostProcessorTest extends TestCase
 
     protected function setUp(): void
     {
-        FakeDatabase::$updates = [];
+        FakeDatabase::reset();
         $this->processor = new MarkdownPostProcessor();
         $this->originalPost = $_POST;
         $this->originalServer = $_SERVER;
@@ -106,7 +107,7 @@ final class MarkdownPostProcessorTest extends TestCase
         self::assertSame('html', $_POST['format']);
     }
 
-    public function testOriginalMarkdownIsRestored(): void
+    public function testOriginalMarkdownIsKept(): void
     {
         $_SERVER['REQUEST_METHOD'] = 'POST';
         $_POST['format'] = 'markdown';
@@ -114,10 +115,10 @@ final class MarkdownPostProcessorTest extends TestCase
 
         $this->processor->preProcess();
 
-        self::assertSame(['**bold text**'], $this->restore($this->processor, ['R' => $_POST['response']]));
+        self::assertSame(['**bold text**'], $this->save($this->processor, ['R' => $_POST['response']]));
     }
 
-    public function testEntryOfAnotherTypeIsNotRestored(): void
+    public function testEntryOfAnotherTypeGetsNoSource(): void
     {
         $_SERVER['REQUEST_METHOD'] = 'POST';
         $_POST['format'] = 'markdown';
@@ -125,7 +126,7 @@ final class MarkdownPostProcessorTest extends TestCase
 
         $this->processor->preProcess();
 
-        self::assertSame([], $this->restore($this->processor, ['N' => $_POST['response']]));
+        self::assertSame([], $this->save($this->processor, ['N' => $_POST['response']]));
     }
 
     public function testRecordEntryIgnoredWhenNotProcessed(): void
@@ -134,7 +135,7 @@ final class MarkdownPostProcessorTest extends TestCase
         self::assertFalse($this->processor->wasProcessed());
     }
 
-    public function testFailedRestoreIsLogged(): void
+    public function testFailedQueryIsLogged(): void
     {
         $_SERVER['REQUEST_METHOD'] = 'POST';
         $_POST['format'] = 'markdown';
@@ -146,7 +147,7 @@ final class MarkdownPostProcessorTest extends TestCase
         FakeDatabase::$fail = true;
 
         try {
-            $this->processor->restoreMarkdownInDatabase();
+            $this->processor->saveSources();
             $log = file_get_contents($file);
         } finally {
             FakeDatabase::$fail = false;
@@ -154,25 +155,25 @@ final class MarkdownPostProcessorTest extends TestCase
             unlink($file);
         }
 
-        self::assertStringContainsString('Failed to restore Markdown for entry 42', $log);
+        self::assertStringContainsString('Failed to save the Markdown source of entry 42', $log);
     }
 
-    public function testRestoreSkipsWithoutEntry(): void
+    public function testNothingIsSavedWithoutEntry(): void
     {
         $_SERVER['REQUEST_METHOD'] = 'POST';
         $_POST['format'] = 'markdown';
         $_POST['response'] = '**bold**';
 
         $this->processor->preProcess();
-        // Don't record an entry — restore should be no-op
-        $this->processor->restoreMarkdownInDatabase();
+        // Don't record an entry — nothing must be saved
+        $this->processor->saveSources();
 
         self::assertTrue($this->processor->wasProcessed());
     }
 
-    public function testRestoreSkipsWithoutProcessing(): void
+    public function testNothingIsSavedWithoutProcessing(): void
     {
-        $this->processor->restoreMarkdownInDatabase();
+        $this->processor->saveSources();
         self::assertFalse($this->processor->wasProcessed());
     }
 
@@ -186,7 +187,7 @@ final class MarkdownPostProcessorTest extends TestCase
         $this->processor->preProcess();
 
         self::assertTrue($this->processor->wasProcessed());
-        self::assertSame(['**bold**'], $this->restore($this->processor, ['R' => '', 'N' => $_POST['note']]));
+        self::assertSame(['**bold**'], $this->save($this->processor, ['R' => '', 'N' => $_POST['note']]));
     }
 
     public function testHandlesCaseInsensitiveFormat(): void
@@ -225,7 +226,7 @@ final class MarkdownPostProcessorTest extends TestCase
         self::assertStringContainsString('<em>note</em>', $_POST['note']);
         self::assertSame(
             ['**response**', '*note*'],
-            $this->restore($this->processor, ['R' => $_POST['response'], 'N' => $_POST['note']])
+            $this->save($this->processor, ['R' => $_POST['response'], 'N' => $_POST['note']])
         );
     }
 
@@ -266,7 +267,7 @@ final class MarkdownPostProcessorTest extends TestCase
         self::assertSame(['response' => 'html', 'note' => 'html'], $_POST['format']);
         self::assertSame(
             ['**b**'],
-            $this->restore($this->processor, ['R' => $_POST['response'], 'N' => $_POST['note']])
+            $this->save($this->processor, ['R' => $_POST['response'], 'N' => $_POST['note']])
         );
     }
 
@@ -308,7 +309,7 @@ final class MarkdownPostProcessorTest extends TestCase
         $this->processor->preProcess();
 
         self::assertStringContainsString('<li>a</li>', $_POST[$name]);
-        self::assertSame(["# T\n\n- a\n- b"], $this->restore($this->processor, ['M' => $_POST[$name]]));
+        self::assertSame(["# T\n\n- a\n- b"], $this->save($this->processor, ['M' => $_POST[$name]]));
     }
 
     public function testRequestVariablesAreConvertedOnlyIfTheyAreTheSameText(): void
@@ -350,7 +351,103 @@ final class MarkdownPostProcessorTest extends TestCase
         $processor->preProcess();
 
         self::assertSame(['format' => ['response' => 'text'], 'response' => '**a** <b>'], $_POST);
-        self::assertSame(['**a** <b>'], $this->restore($processor, ['R' => $_POST['response']]));
+        self::assertSame(['**a** <b>'], $this->save($processor, ['R' => $_POST['response']]));
+        self::assertSame(
+            [1 => ['body' => StoredHtml::fromMarkdown('**a** <b>'), 'format' => 'html']],
+            FakeDatabase::$updates
+        );
+    }
+
+    /**
+     * osTicket saves an edited entry in the format of the old one, which is HTML
+     */
+    public function testEditedEntryIsConvertedEvenIfRichTextIsDisabled(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_SERVER['PATH_INFO'] = '/tickets/1/thread/5/edit_resend';
+        $_POST = ['format' => ['body' => 'markdown'], 'body' => '**a** <b>'];
+        $processor = new MarkdownPostProcessor(static function (): bool {
+            return false;
+        });
+
+        $processor->preProcess();
+
+        self::assertSame(StoredHtml::fromMarkdown('**a** <b>'), $_POST['body']);
+        self::assertSame(['**a** <b>'], $this->save($processor, ['R' => $_POST['body']]));
+        self::assertSame([], FakeDatabase::$updates);
+    }
+
+    /**
+     * osTicket reports an entry after it was saved: a long text is then in a file, to which
+     * osTicket can add a note, and the database has cut off a text with too many bytes
+     */
+    public function testLongTextsAreFoundAfterOsTicketSavedThem(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $inFile = str_repeat('`<b>` ', 3000);
+        $cutOff = '**' . str_repeat('ä', 32700) . '** ' . str_repeat('&', 40);
+
+        $cases = ['empty' => $inFile, 'from file' => $inFile, 'cut' => $cutOff];
+        foreach ($cases as $case => $markdown) {
+            FakeDatabase::reset();
+            $processor = new MarkdownPostProcessor();
+            $_POST = ['format' => ['note' => 'markdown'], 'note' => $markdown];
+            $processor->preProcess();
+            $processor->recordEntry(1, 'N', 'Ticket assigned');
+            $processor->recordEntry(2, 'N', [
+                'empty' => '',
+                'from file' => $_POST['note'] . ' ... (truncated)',
+                'cut' => mb_strcut($_POST['note'], 0, 65535, 'UTF-8'),
+            ][$case]);
+            $processor->saveSources();
+
+            if ($case !== 'cut') {
+                self::assertSame([2 => $markdown], FakeDatabase::$sources);
+                self::assertSame([], FakeDatabase::$updates);
+            } else {
+                self::assertSame([2 => ['body' => $markdown, 'format' => 'text']], FakeDatabase::$updates);
+            }
+        }
+    }
+
+    public function testShortTextIsNotSavedForAnEmptyEntry(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['format' => ['note' => 'markdown'], 'note' => '**a**'];
+        $this->processor->preProcess();
+
+        self::assertSame([], $this->save($this->processor, ['N' => '']));
+    }
+
+    public function testHtmlSavedByOsTicketIsNotWrittenAgain(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['format' => 'markdown', 'response' => '**a**'];
+
+        $this->processor->preProcess();
+        $this->save($this->processor, ['R' => $_POST['response']]);
+
+        self::assertSame([], FakeDatabase::$updates);
+    }
+
+    /**
+     * osTicket puts texts with 65,000 characters or more into a file, but the column has
+     * a limit of 65,535 bytes
+     *
+     * @testWith ["ä", 32700, "text"]
+     *           ["`<b>` ", 3000, null]
+     */
+    public function testHtmlThatOsTicketWouldCutOffBecomesText(string $text, int $count, ?string $format): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $markdown = '**' . str_repeat($text, $count) . '** &&&&&&&&&&&&&&&&&&&&&&&&&&&&&&';
+        $_POST = ['format' => 'markdown', 'response' => $markdown];
+
+        $this->processor->preProcess();
+        $sources = $this->save($this->processor, ['R' => $_POST['response']]);
+
+        self::assertSame($format, FakeDatabase::$updates[1]['format'] ?? null);
+        self::assertSame($format === null ? [$markdown] : [], $sources);
     }
 
     /**
@@ -376,16 +473,16 @@ final class MarkdownPostProcessorTest extends TestCase
 
     /**
      * @param array<string, string> $savedBodies Text of the created entries per entry type
-     * @return string[] Markdown written to these entries
+     * @return string[] Markdown sources of these entries
      */
-    private function restore(MarkdownPostProcessor $processor, array $savedBodies): array
+    private function save(MarkdownPostProcessor $processor, array $savedBodies): array
     {
         $id = 0;
         foreach ($savedBodies as $type => $body) {
             $processor->recordEntry(++$id, $type, $body);
         }
-        $processor->restoreMarkdownInDatabase();
+        $processor->saveSources();
 
-        return array_column(FakeDatabase::$updates, 'body');
+        return array_values((array) FakeDatabase::$sources);
     }
 }

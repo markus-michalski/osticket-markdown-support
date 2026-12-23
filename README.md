@@ -40,7 +40,7 @@ The repository does not contain the `vendor/` folder, so the plugin stays inacti
 
 In the osTicket admin panel, go to **Manage → Plugins → Add New Plugin** and click **Install** next to **Markdown Support**. Then select the plugin in the list and choose **More → Enable**.
 
-The plugin adds a Markdown case to `include/class.thread.php`, so the web server needs write access to that file. Without it, the editor is not offered. The change is applied again after an osTicket update and removed when you delete the plugin.
+The plugin does not change osTicket's files. It creates the database table `<prefix>markdown_source`, so the database user needs the permission to create tables, as for an osTicket update.
 
 The browser needs access to `css/markdown-editor.css` and `js/markdown-editor.js` in the plugin folder. On Apache, the plugin's `.htaccess` file allows this if Apache evaluates it (`AllowOverride All`); on nginx, allow access to both files in the server configuration.
 
@@ -49,6 +49,8 @@ If the PHP version or the libraries in `vendor/` do not match, the plugin stays 
 ## Upgrading from 2.3.0 or earlier
 
 Check the PHP version before the update: the plugin requires PHP 8.2 or newer and stays inactive on older versions. With an installation from Git, run `composer install --no-dev` after the update.
+
+Back up the database: Markdown entries are converted to HTML, and earlier versions of the plugin cannot reverse this. The conversion runs during the first page views after the update. Until it is complete, the web server needs write access to `include/class.thread.php`; the plugin then removes the case that earlier versions added to this file. Without write access, remove `case 'markdown':` and the line below it manually after the conversion.
 
 The plugin deletes files that it no longer uses. If the web server has no permission to do this, delete them manually:
 
@@ -64,8 +66,8 @@ If `include/.htaccess` contains rules of version 2.2.2 or earlier, remove only t
 
 ## Disabling or deleting the plugin
 
-- **Disable:** Existing Markdown entries are still displayed formatted. The editor is no longer available.
-- **Delete:** Existing Markdown entries become text entries and show their Markdown source. This is not reverted if you install the plugin again.
+- **Disable:** Existing Markdown entries are still displayed formatted. The Markdown editor is no longer available; entries are edited as HTML.
+- **Delete:** Existing Markdown entries are still displayed formatted. Their Markdown source is deleted, so they can only be edited as HTML, also if you install the plugin again.
 
 ## 📄 License
 

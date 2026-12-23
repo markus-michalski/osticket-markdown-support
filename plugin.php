@@ -5,7 +5,7 @@ return array(
     'version' =>        '2.3.0',
     'name' =>           'Markdown Support',
     'author' =>         'Markus Michalski',
-    'description' =>    'Adds Markdown formatting support for ticket threads with XSS protection. Adds one case to include/class.thread.php.',
+    'description' =>    'Adds Markdown formatting support for ticket threads with XSS protection.',
     'url' =>            'https://github.com/markus-michalski/osticket-markdown-support',
     'plugin' =>         'class.MarkdownPlugin.php:MarkdownPlugin'
 );

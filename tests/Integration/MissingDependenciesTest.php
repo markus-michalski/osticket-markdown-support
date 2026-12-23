@@ -88,6 +88,7 @@ PHP
     {
         $this->installation->requireNewerPhp();
         $run = $this->runCode(<<<'PHP'
+MarkdownSupport\Tests\Support\FakeDatabase::$markdownEntries = [1 => 'old'];
 $plugin->init();
 $plugin->bootstrap();
 $options = (new MarkdownConfig())->getOptions();
@@ -118,6 +119,7 @@ PHP
     {
         $this->installation->addAutoloader("class Parsedown { const version = '$version'; }");
         $run = $this->runCode(<<<'PHP'
+MarkdownSupport\Tests\Support\FakeDatabase::$markdownEntries = [1 => 'old'];
 $plugin->init();
 $plugin->bootstrap();
 $options = (new MarkdownConfig())->getOptions();
@@ -149,12 +151,14 @@ PHP
     }
 
     /**
-     * The first run patches osTicket, the second one finds the existing patch
+     * The first run patches osTicket, the second one finds the existing patch. Without
+     * dependencies, the entries of earlier versions cannot be migrated.
      */
     public function testMarkdownEntriesShowTheirEscapedSource(): void
     {
         for ($i = 0; $i < 2; $i++) {
             $run = $this->runCode(<<<'PHP'
+MarkdownSupport\Tests\Support\FakeDatabase::$markdownEntries = [1 => 'old'];
 $plugin->init();
 $result = [in_array('markdown', ThreadEntryBody::$types, true), build_entry('**a** <b>')->toHtml()];
 PHP
@@ -165,18 +169,35 @@ PHP
         }
     }
 
-    public function testDeletingThePluginRestoresOsTicket(): void
+    public function testNewInstallationDoesNotChangeOsTicket(): void
     {
         $run = $this->runCode(<<<'PHP'
 $plugin->init();
+$result = [MarkdownSupport\Tests\Support\FakeDatabase::$sources, Config::$values];
+PHP
+        );
+
+        self::assertSame([[], ['plugin.markdown-support' => ['entries_migrated' => '1']]], $run['result']);
+        self::assertSame(
+            TemporaryOsTicket::THREAD_CLASS,
+            file_get_contents($this->installation->osTicket->threadFile)
+        );
+    }
+
+    public function testDeletingThePluginRestoresOsTicket(): void
+    {
+        $run = $this->runCode(<<<'PHP'
+MarkdownSupport\Tests\Support\FakeDatabase::$markdownEntries = [1 => 'old'];
+$plugin->init();
 $patched = strpos(file_get_contents(INCLUDE_DIR . 'class.thread.php'), "case 'markdown':") !== false;
 Signal::send('model.deleted', $plugin);
-$result = [$patched, MarkdownSupport\Tests\Support\FakeDatabase::$queries];
+$database = 'MarkdownSupport\Tests\Support\FakeDatabase';
+$result = [$patched, $database::$queries, $database::$sources];
 PHP
         );
 
         self::assertSame(
-            [true, ['UPDATE ost_thread_entry SET format = "text" WHERE format = "markdown"']],
+            [true, ['UPDATE ost_thread_entry SET format = "text" WHERE format = "markdown"'], null],
             $run['result']
         );
         self::assertSame(

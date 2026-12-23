@@ -22,11 +22,11 @@ composer install
 - **Comments:** English
 - **Testing:** PHPUnit 10.5
 
-Some files are also loaded on older PHP versions and have to run with PHP 7.4: `plugin.php`, `config.php`, `class.MarkdownPlugin.php`, `markdown-body-fallback.php`, `src/Core/CorePatcher.php`, `src/File/AtomicFile.php` and the files in `i18n/de/`. CI checks this with `php -l` and `php tests/bin/check-old-php.php` on PHP 7.4.
+Some files are also loaded on older PHP versions and have to run with PHP 7.4: `plugin.php`, `config.php`, `class.MarkdownPlugin.php`, `markdown-body-fallback.php`, `src/Core/CorePatcher.php`, `src/File/AtomicFile.php`, `src/Storage/MarkdownSources.php` and the files in `i18n/de/`. CI checks this with `php -l` and `php tests/bin/check-old-php.php` on PHP 7.4.
 
 ## Architecture
 
-The plugin extends osTicket at runtime (reflection, signals, output buffering). The one change to a core file is a Markdown case that it adds to `include/class.thread.php`.
+The plugin extends osTicket at runtime (signals, output buffering) and changes no core file. Entries are stored as HTML, their Markdown source in a table of the plugin. `CorePatcher` is only used until the entries of versions up to 2.3.0 are migrated; until then, osTicket cannot show them without the added case in `include/class.thread.php`.
 
 ```
 plugin.php                  # Plugin metadata

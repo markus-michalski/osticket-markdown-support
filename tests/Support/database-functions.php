@@ -14,4 +14,12 @@ if (!function_exists('db_input')) {
     {
         return FakeDatabase::query($sql);
     }
+
+    function db_fetch_array($result)
+    {
+        $row = $result->current();
+        $result->next();
+
+        return $row;
+    }
 }

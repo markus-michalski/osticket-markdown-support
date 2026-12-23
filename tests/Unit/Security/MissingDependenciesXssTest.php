@@ -19,6 +19,7 @@ final class MissingDependenciesXssTest extends TestCase
         $installation = new PluginWithoutDependencies();
         try {
             $run = $installation->run(<<<'PHP'
+MarkdownSupport\Tests\Support\FakeDatabase::$markdownEntries = [1 => 'old'];
 $plugin->init();
 $entry = build_entry("<script>alert(1)</script>\n<img src=x onerror=alert(1)>\n[x](javascript:alert(1))\n\"><svg onload=alert(1)>");
 $result = [

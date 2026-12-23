@@ -8,10 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- "Edit" and "Edit and Resend" show the Markdown source of an entry in the Markdown editor. So far, they contained the HTML
+- The Markdown source of deleted entries is removed by osTicket's cron job
 - The client form for new tickets (`open.php`) offers the Markdown editor. Visitors who are not signed in have no preview, because it requires a login; if they switch from Markdown to HTML, their text is not rendered
 - A security policy (`.github/SECURITY.md`) describes how to report a vulnerability privately
 
 ### Changed
+- **Breaking:** Markdown entries are stored as HTML, and their Markdown source in the table `<prefix>markdown_source` of the plugin. The plugin no longer changes `include/class.thread.php`; other code that looks for entries with the format `markdown` no longer finds any. Back up the database before the update:
+  - Existing Markdown entries are migrated during the first page views after the update, for at most about 2 seconds each. After that, the case that earlier versions added to `class.thread.php` is removed
+  - Existing entries that are too long as HTML (more than 65,535 bytes) become text entries and show their Markdown source
+  - Emoji and other characters that osTicket's database connection does not support are left out of the source, as osTicket already does with the text
+  - In image descriptions, link titles and other attributes, `"`, `<` and `>` are replaced by similar characters
+- **Breaking:** when you delete the plugin, entries stay formatted; only their Markdown source is deleted. So far, they became text entries. Entries that are not migrated yet still become text entries
 - **Breaking:** the plugin requires PHP 8.2 or newer (tested with 8.2, 8.3 and 8.4). On older versions it stays inactive, gives the reason in the PHP error log and in its configuration form, and existing Markdown entries show their source. Entries edited in this state become text entries
 - With an installation from Git, `composer install --no-dev` is required after this update; until then the plugin stays inactive in the same way
 - Parsedown is updated from 1.7.4 to 1.8.0, which no longer causes deprecation notices on PHP 8.4. Some Markdown, also in existing entries, is displayed differently:
@@ -28,7 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Embedded videos become links when switching from HTML to Markdown; so far they were removed
 - CI fails when the PHPUnit run is cut short, for example by `exit` in tested code
 - CI checks the PHP code style (PSR-12)
-- The README is limited to installation and updates; configuration, usage and troubleshooting are in the [documentation](https://faq.markus-michalski.net/en/osticket/markdown-support). The plugin description names the change to `class.thread.php`
+- The README is limited to installation and updates; configuration, usage and troubleshooting are in the [documentation](https://faq.markus-michalski.net/en/osticket/markdown-support)
 - CI uses GitHub Actions pinned to commit SHAs, and Dependabot keeps them up to date
 - Markdown auto-detection needs a clearer signal, also in web forms: lists need at least two items of the same level (nested items and indented lines can be between them), a heading with a single `#` needs a blank line or the end of the text after it, and italic text, inline code, quotes or horizontal rules alone are no longer enough
 - With auto-convert on, tickets created over the API are now converted, too; send the format `text` for machine-generated text that has to stay as it is
@@ -45,7 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A Markdown field is no longer removed together with its text when an HTML editor starts around it, also after switching from HTML to Markdown
 - The heading button switches through all six levels, wherever the cursor is in the line
 - The editor files of a new plugin version are loaded with the first request after the update
-- An installation from Git without `composer install` no longer stops osTicket with a fatal error; the plugin stays inactive, gives the reason in the PHP error log and in its configuration form, and existing Markdown entries show their source. Entries edited in this state become text entries. The "Require Markdown Plugin" check of the API Endpoints plugin still passes in this state, as it already does for a disabled plugin
+- An installation from Git without `composer install` no longer stops osTicket with a fatal error; the plugin stays inactive, gives the reason in the PHP error log and in its configuration form, and existing Markdown entries show their source. Entries edited in this state become text entries. The "Require Markdown Plugin" check of the API Endpoints plugin can still pass in this state, as it already does for a disabled plugin
 - Editor assets are no longer appended to PDF print output or other output that is not an HTML document
 - Markdown auto-detection works for tickets created over the JSON and XML API; with detection or an explicit `markdown` format, headings, quotes and blank lines are kept. JSON messages are stored as written, except for emoji and some symbols (such as `©`, `°` and `✓`), which osTicket removes. In XML messages, osTicket removes spaces and line breaks next to entities such as `&gt;` and `&amp;` before the plugin gets the text: put the message in a CDATA section. In XML requests over 4 KB, single spaces or line breaks can be lost even then, so use JSON for long messages
 - The short format names of the API Endpoints plugin (`md`, `plain` and `txt`) are recognized for API messages

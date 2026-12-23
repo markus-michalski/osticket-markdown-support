@@ -46,8 +46,9 @@ final class FakeThreadEntry
     public function getBodyObject(): object
     {
         if ($this->_body === null) {
-            $class = $this->ht['format'] === 'markdown' ? \MarkdownThreadEntryBody::class : \TextThreadEntryBody::class;
-            $this->_body = new $class($this->ht['body']);
+            $this->_body = $this->ht['format'] === 'html'
+                ? new \ThreadEntryBody($this->ht['body'], 'html')
+                : new \TextThreadEntryBody($this->ht['body']);
         }
 
         return $this->_body;

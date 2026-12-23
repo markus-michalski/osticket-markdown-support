@@ -112,6 +112,42 @@ if (!class_exists('OsticketConfig', false)) {
 }
 
 /**
+ * Mock Config class: settings of a namespace in the database
+ */
+class Config
+{
+    /** @var array<string, array<string, mixed>> Settings per namespace */
+    public static $values = [];
+
+    private $namespace;
+
+    public function __construct($namespace = null)
+    {
+        $this->namespace = $namespace;
+    }
+
+    public function get($key, $default = null)
+    {
+        return self::$values[$this->namespace][$key] ?? $default;
+    }
+
+    public function set($key, $value)
+    {
+        return self::$values[$this->namespace][$key] = $value;
+    }
+
+    public function destroy()
+    {
+        unset(self::$values[$this->namespace]);
+        return true;
+    }
+}
+
+if (!class_exists('Config', false)) {
+    class_alias(Config::class, 'Config');
+}
+
+/**
  * Mock PluginConfig class
  */
 class PluginConfig
@@ -447,7 +483,9 @@ class Format
     public static function safe_html($html, $options = [])
     {
         if ($options['decode'] ?? true) {
-            $html = html_entity_decode($html, ENT_NOQUOTES, 'UTF-8');
+            $html = html_entity_decode($html, ENT_COMPAT, 'UTF-8');
+            // Characters that start neither an entity nor a tag are escaped again
+            $html = preg_replace(['/&(?!#?\w+;)/', '~<(?![a-z/!?])~i'], ['&amp;', '&lt;'], $html);
         }
 
         // Remove javascript: URLs (including URL-encoded variants)

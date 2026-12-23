@@ -4,24 +4,22 @@ declare(strict_types=1);
 
 namespace MarkdownSupport\Http;
 
+use MarkdownSupport\Format\StoredHtml;
 use MarkdownSupport\Format\TextFingerprint;
+use MarkdownSupport\Storage\EntryStorage;
+use MarkdownSupport\Storage\MarkdownSources;
 
 /**
  * Pre-processes Markdown POST fields to HTML before osTicket handles them.
  *
- * Problem: osTicket uses raw $_POST['response'] for email templates.
- * The WYSIWYG editor sends HTML, so emails render correctly.
- * The Markdown editor sends plain text, so emails show raw syntax.
- *
- * Solution: Convert Markdown to HTML in $_POST before osTicket processes it,
- * then restore the original Markdown in the database after the full request
- * cycle (including email sending) via register_shutdown_function().
+ * osTicket then handles the text like the text of its own editor: the thread entry and the
+ * emails contain HTML. The Markdown source is kept in a table of the plugin for editing.
  *
  * Flow:
  * 1. preProcess(): Save originals, convert POST to HTML, register shutdown
  * 2. osTicket creates ThreadEntry (HTML) and sends email (HTML)
  * 3. recordEntry(): Signal handler matches created entries with their POST field
- * 4. shutdown(): UPDATE DB entry back to Markdown + format='markdown'
+ * 4. saveSources(): Save the source of these entries when the request is complete
  */
 final class MarkdownPostProcessor
 {
@@ -34,7 +32,13 @@ final class MarkdownPostProcessor
     /** @var string[] Fields named after an entry type that were filled in */
     private array $filledFields = [];
 
-    /** @var array<int, string> Markdown source per thread entry ID */
+    /** From this number of characters on, osTicket puts a text into a file */
+    private const FILE_LENGTH = 65000;
+
+    /** @var array<string, bool> Whether osTicket can save the converted text of a field as HTML */
+    private array $savedAsHtml = [];
+
+    /** @var array<int, string> Field per thread entry ID */
     private array $entries = [];
 
     /** @var bool Whether pre-processing was applied */
@@ -43,11 +47,14 @@ final class MarkdownPostProcessor
     /** @var callable(): bool */
     private $isRichTextEnabled;
 
+    private EntryStorage $storage;
+
     /**
      * @param callable(): bool|null $isRichTextEnabled Whether osTicket expects HTML
      */
-    public function __construct(?callable $isRichTextEnabled = null)
+    public function __construct(?callable $isRichTextEnabled = null, ?EntryStorage $storage = null)
     {
+        $this->storage = $storage ?? new EntryStorage(new MarkdownSources());
         $this->isRichTextEnabled = $isRichTextEnabled ?? static function (): bool {
             return true;
         };
@@ -55,16 +62,10 @@ final class MarkdownPostProcessor
 
     /**
      * Pre-process POST data: save originals, convert to HTML, register shutdown.
-     *
-     * Must be called AFTER extendCoreClasses() so MarkdownThreadEntryBody is available.
      */
     public function preProcess(): void
     {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
-            return;
-        }
-
-        if (!class_exists('MarkdownThreadEntryBody')) {
             return;
         }
 
@@ -79,8 +80,10 @@ final class MarkdownPostProcessor
 
         // Reads the configuration from the database, so only once and only if needed
         $isRichText = $fields !== [] && ($this->isRichTextEnabled)();
+        $isEditDialog = EditDialog::getEntryId() !== null;
         foreach ($fields as $field) {
-            if (!$this->convertField($field, $isRichText)) {
+            // osTicket saves an edited entry in the format of the old one, which is HTML
+            if (!$this->convertField($field, $isRichText || ($isEditDialog && $field === 'body'))) {
                 SubmittedFormats::drop($field);
             }
         }
@@ -91,8 +94,8 @@ final class MarkdownPostProcessor
 
         $this->processed = true;
 
-        // Register shutdown to restore Markdown after email is sent
-        register_shutdown_function([$this, 'restoreMarkdownInDatabase']);
+        // Entries that osTicket saves as text may only change after the emails are sent
+        register_shutdown_function([$this, 'saveSources']);
     }
 
     /**
@@ -112,11 +115,12 @@ final class MarkdownPostProcessor
         // osTicket would show the tags in this case
         if (!$isRichText) {
             $this->converted[$field] = $markdown;
+            $this->savedAsHtml[$field] = false;
             SubmittedFormats::set($field, 'text');
             return true;
         }
 
-        $html = (new \MarkdownThreadEntryBody($markdown, []))->display();
+        $html = StoredHtml::fromMarkdown($markdown);
         if ($html === '') {
             return false;
         }
@@ -126,14 +130,15 @@ final class MarkdownPostProcessor
         if (($_REQUEST[$field] ?? null) === $markdown) {
             $_REQUEST[$field] = $html;
         }
-        $this->converted[$field] = \Format::sanitize($html); // as saved by osTicket
+        $this->converted[$field] = $html;
+        $this->savedAsHtml[$field] = StoredHtml::fits($html) || self::isSavedInFile($html);
         SubmittedFormats::set($field, 'html');
 
         return true;
     }
 
     /**
-     * Remember a created thread entry for later DB restoration.
+     * Remember a created thread entry to save its source later.
      *
      * Called from the threadentry.created signal handler. One request can create
      * several entries (reply, note, system notes), so an entry only counts when its
@@ -147,8 +152,8 @@ final class MarkdownPostProcessor
             : array_diff(array_keys($this->converted), SubmittedFormats::FIELD_BY_TYPE);
 
         foreach ($fields as $field) {
-            if (isset($this->converted[$field]) && TextFingerprint::matches($this->converted[$field], $savedBody)) {
-                $this->entries[$entryId] = $this->originals[$field];
+            if (isset($this->converted[$field]) && self::isSavedAs($this->converted[$field], $savedBody)) {
+                $this->entries[$entryId] = $field;
                 return;
             }
         }
@@ -163,34 +168,43 @@ final class MarkdownPostProcessor
     }
 
     /**
-     * Restore original Markdown in the database (called via shutdown function).
+     * osTicket reports an entry after it was saved: the body of a long text is then empty,
+     * cut off or has a note at its end
+     */
+    private static function isSavedAs(string $html, string $savedBody): bool
+    {
+        if (StoredHtml::fits($html)) {
+            return TextFingerprint::matches($html, $savedBody);
+        }
+
+        // The cut can also remove an incomplete character
+        return ($savedBody === '' && self::isSavedInFile($html))
+            || strncmp($html, $savedBody, StoredHtml::MAX_BYTES - 3) === 0;
+    }
+
+    private static function isSavedInFile(string $html): bool
+    {
+        return mb_strlen($html, 'UTF-8') >= self::FILE_LENGTH;
+    }
+
+    /**
+     * Save the Markdown sources (called via shutdown function).
      *
      * Runs after ALL PHP processing including email sending.
-     * Updates the thread entries back to Markdown content + format='markdown'.
      */
-    public function restoreMarkdownInDatabase(): void
+    public function saveSources(): void
     {
-        if ($this->entries === []) {
-            return;
-        }
-
-        if (!defined('THREAD_ENTRY_TABLE') || !function_exists('db_input') || !function_exists('db_query')) {
-            return;
-        }
-
-        foreach ($this->entries as $entryId => $markdown) {
-            $sql = 'UPDATE ' . THREAD_ENTRY_TABLE
-                . ' SET body = ' . db_input($markdown)
-                . ', format = ' . db_input('markdown')
-                . ' WHERE id = ' . db_input((string) $entryId);
-
-            if (!db_query($sql)) {
-                error_log(sprintf(
-                    '[Markdown-Support] Failed to restore Markdown for entry %d: %s',
-                    $entryId,
-                    function_exists('db_error') ? db_error() : 'unknown'
-                ));
+        foreach ($this->entries as $entryId => $field) {
+            $markdown = $this->originals[$field];
+            if ($this->savedAsHtml[$field]) {
+                $this->storage->saveSource($entryId, $markdown);
+                continue;
             }
+
+            $html = $this->storage->render($entryId, $markdown);
+            $html === null
+                ? $this->storage->storeText($entryId, $markdown)
+                : $this->storage->storeHtml($entryId, $html, $markdown);
         }
     }
 }

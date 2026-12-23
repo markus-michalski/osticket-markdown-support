@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MarkdownSupport\Tests\Unit\Signal;
 
 use MarkdownSupport\Config\ConfigCache;
+use MarkdownSupport\Format\StoredHtml;
 use MarkdownSupport\Http\MarkdownPostProcessor;
 use MarkdownSupport\Signal\ThreadEntryHandler;
 use MarkdownSupport\Tests\Support\FakeDatabase;
@@ -27,7 +28,7 @@ final class ThreadEntryHandlerTest extends TestCase
         $this->originalServer = $_SERVER;
         $_POST = [];
         $_SERVER['REQUEST_METHOD'] = 'POST';
-        FakeDatabase::$updates = [];
+        FakeDatabase::reset();
     }
 
     protected function tearDown(): void
@@ -76,7 +77,7 @@ final class ThreadEntryHandlerTest extends TestCase
         self::assertSame([], FakeDatabase::$updates);
     }
 
-    public function testMarkdownIsRestoredPerEntryType(): void
+    public function testMarkdownIsKeptPerEntryType(): void
     {
         $_POST = ['format' => 'markdown', 'response' => "**reply**\n\n- a", 'note' => "# note\n\ntext"];
         $processor = new MarkdownPostProcessor();
@@ -89,12 +90,12 @@ final class ThreadEntryHandlerTest extends TestCase
         ], $processor);
 
         self::assertSame([
-            2 => ['body' => "**reply**\n\n- a", 'format' => 'markdown'],
-            3 => ['body' => "# note\n\ntext", 'format' => 'markdown'],
-        ], FakeDatabase::$updates);
+            2 => "**reply**\n\n- a",
+            3 => "# note\n\ntext",
+        ], FakeDatabase::$sources);
     }
 
-    public function testMarkdownIsNotRestoredIntoOtherEntryOfSameType(): void
+    public function testMarkdownIsNotKeptForOtherEntryOfSameType(): void
     {
         $_POST = ['format' => 'markdown', 'note' => '**agent note**'];
         $processor = new MarkdownPostProcessor();
@@ -105,7 +106,7 @@ final class ThreadEntryHandlerTest extends TestCase
             new FakeThreadEntry(6, 'N', '<p>Ticket assigned</p>'),
         ], $processor);
 
-        self::assertSame([5 => ['body' => '**agent note**', 'format' => 'markdown']], FakeDatabase::$updates);
+        self::assertSame([5 => '**agent note**'], FakeDatabase::$sources);
     }
 
     /**
@@ -122,6 +123,7 @@ final class ThreadEntryHandlerTest extends TestCase
         ], $processor);
 
         self::assertSame([], FakeDatabase::$updates);
+        self::assertSame([], FakeDatabase::$sources);
     }
 
     /**
@@ -136,7 +138,7 @@ final class ThreadEntryHandlerTest extends TestCase
         ];
     }
 
-    public function testUnexpandedVariablesAreRestored(): void
+    public function testMarkdownWithUnexpandedVariablesIsKept(): void
     {
         $_POST = ['format' => 'markdown', 'response' => '**Hello** %{ticket.name}'];
         $processor = new MarkdownPostProcessor();
@@ -144,7 +146,7 @@ final class ThreadEntryHandlerTest extends TestCase
 
         $this->process([new FakeThreadEntry(7, 'R', $_POST['response'])], $processor);
 
-        self::assertSame('**Hello** %{ticket.name}', FakeDatabase::$updates[7]['body'] ?? null);
+        self::assertSame('**Hello** %{ticket.name}', FakeDatabase::$sources[7] ?? null);
     }
 
     public function testMessageOfWebFormKeepsItsMarkdown(): void
@@ -159,7 +161,7 @@ final class ThreadEntryHandlerTest extends TestCase
             new FakeThreadEntry(2, 'N', '<p>assigned</p>'),
         ], $processor);
 
-        self::assertSame([1 => ['body' => $markdown, 'format' => 'markdown']], FakeDatabase::$updates);
+        self::assertSame([1 => $markdown], FakeDatabase::$sources);
     }
 
     public function testMarkdownIsStoredWhenRichTextIsDisabled(): void
@@ -175,7 +177,11 @@ final class ThreadEntryHandlerTest extends TestCase
             new FakeThreadEntry(1, 'R', htmlspecialchars($_POST['response']), 'text'),
         ], $processor);
 
-        self::assertSame([1 => ['body' => $markdown, 'format' => 'markdown']], FakeDatabase::$updates);
+        self::assertSame([1 => $markdown], FakeDatabase::$sources);
+        self::assertSame(
+            [1 => ['body' => StoredHtml::fromMarkdown($markdown), 'format' => 'html']],
+            FakeDatabase::$updates
+        );
     }
 
     public function testMixedFormatsOfOneFormAreStoredPerEntry(): void
@@ -194,7 +200,7 @@ final class ThreadEntryHandlerTest extends TestCase
             new FakeThreadEntry(3, 'N', $_POST['note']),
         ], $processor);
 
-        self::assertSame([3 => ['body' => '**note**', 'format' => 'markdown']], FakeDatabase::$updates);
+        self::assertSame([3 => '**note**'], FakeDatabase::$sources);
     }
 
     public function testSystemNoteKeepsItsFormatWhenTheNoteFieldIsEmpty(): void
@@ -230,9 +236,9 @@ final class ThreadEntryHandlerTest extends TestCase
         ], $processor);
 
         self::assertSame([
-            1 => ['body' => "# Comment\n\n- a", 'format' => 'markdown'],
-            2 => ['body' => "# Field\n\n- a", 'format' => 'markdown'],
-        ], FakeDatabase::$updates);
+            1 => "# Comment\n\n- a",
+            2 => "# Field\n\n- a",
+        ], FakeDatabase::$sources);
     }
 
     /**
@@ -255,7 +261,7 @@ final class ThreadEntryHandlerTest extends TestCase
             new FakeThreadEntry(2, 'R', $reply),
         ], $processor);
 
-        self::assertSame([1 => ['body' => $message, 'format' => 'markdown']], FakeDatabase::$updates);
+        self::assertSame([1 => $message], FakeDatabase::$sources);
     }
 
     /**
@@ -285,7 +291,7 @@ final class ThreadEntryHandlerTest extends TestCase
 
     /**
      * @param array<string, mixed> $post
-     * @param array<int, array<string, string>> $expected
+     * @param array<int, string> $expected Source per entry
      * @dataProvider autoConvertProvider
      */
     public function testMarkdownIsDetectedInTheFieldOfTheEntry(array $post, array $expected): void
@@ -299,11 +305,14 @@ final class ThreadEntryHandlerTest extends TestCase
             new FakeThreadEntry(3, 'M', 'message'),
         ], null, new \MarkdownDetector());
 
-        self::assertSame($expected, FakeDatabase::$updates);
+        self::assertSame($expected, FakeDatabase::$sources);
+        self::assertSame(array_map(static function (string $source): array {
+            return ['body' => StoredHtml::fromMarkdown($source), 'format' => 'html'];
+        }, $expected), FakeDatabase::$updates);
     }
 
     /**
-     * @return array<string, array{array<string, mixed>, array<int, array<string, string>>}>
+     * @return array<string, array{array<string, mixed>, array<int, string>}>
      */
     public static function autoConvertProvider(): array
     {
@@ -312,7 +321,7 @@ final class ThreadEntryHandlerTest extends TestCase
         return [
             'other field has a format' => [
                 ['format' => ['note' => 'html'], 'response' => $markdown, 'note' => $markdown],
-                [1 => ['format' => 'markdown']],
+                [1 => 'reply'],
             ],
             'only another field contains Markdown' => [
                 ['format' => ['response' => 'html'], 'response' => $markdown, 'note' => 'note'],
@@ -320,7 +329,7 @@ final class ThreadEntryHandlerTest extends TestCase
             ],
             'other field without entry type has a format' => [
                 ['format' => ['1234567890abcd' => 'html'], 'response' => $markdown],
-                [1 => ['format' => 'markdown']],
+                [1 => 'reply'],
             ],
             'message copied by osTicket from a field with a format' => [
                 ['format' => ['1234567890abcd' => 'html'], '1234567890abcd' => $markdown, 'message' => $markdown],
@@ -328,11 +337,11 @@ final class ThreadEntryHandlerTest extends TestCase
             ],
             'no format in the request' => [
                 ['response' => $markdown, 'note' => '<p>plain <b>note</b></p>'],
-                [1 => ['format' => 'markdown']],
+                [1 => 'reply'],
             ],
             'edited entry without a format' => [
                 ['body' => $markdown],
-                [1 => ['format' => 'markdown'], 2 => ['format' => 'markdown'], 3 => ['format' => 'markdown']],
+                [1 => 'reply', 2 => 'note', 3 => 'message'],
             ],
             'no Markdown in the field without a format' => [
                 ['format' => ['note' => 'html'], 'response' => 'a', 'note' => $markdown],
@@ -360,7 +369,7 @@ final class ThreadEntryHandlerTest extends TestCase
 
         $this->process([new FakeThreadEntry(9, 'N', $_POST['body'])], $processor);
 
-        self::assertSame([9 => ['body' => $markdown, 'format' => 'markdown']], FakeDatabase::$updates);
+        self::assertSame([9 => $markdown], FakeDatabase::$sources);
     }
 
     public function testEditedMarkdownEntryKeepsItsSource(): void
@@ -415,7 +424,7 @@ final class ThreadEntryHandlerTest extends TestCase
     /**
      * @dataProvider coreCleaningProvider
      */
-    public function testMarkdownIsRestoredAfterCoreCleaning(string $markdown, callable $clean): void
+    public function testMarkdownIsKeptAfterCoreCleaning(string $markdown, callable $clean): void
     {
         $_POST = ['format' => 'markdown', 'response' => $markdown];
         $processor = new MarkdownPostProcessor();
@@ -423,7 +432,7 @@ final class ThreadEntryHandlerTest extends TestCase
 
         $this->process([new FakeThreadEntry(8, 'R', $clean($_POST['response']))], $processor);
 
-        self::assertSame($markdown, FakeDatabase::$updates[8]['body'] ?? null);
+        self::assertSame(str_replace("\u{1F600}", '', $markdown), FakeDatabase::$sources[8] ?? null);
     }
 
     /**
@@ -464,7 +473,7 @@ final class ThreadEntryHandlerTest extends TestCase
             $handler->onThreadEntryCreated($entry);
         }
         if ($processor !== null) {
-            $processor->restoreMarkdownInDatabase();
+            $processor->saveSources();
         }
     }
 }
