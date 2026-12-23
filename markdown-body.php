@@ -1,5 +1,6 @@
 <?php
 
+use MarkdownSupport\Format\EntryImages;
 use MarkdownSupport\Format\MarkdownRenderer;
 
 // Only load if ThreadEntryBody exists (production environment)
@@ -34,7 +35,7 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
      * Constructor
      *
      * @param string $body Markdown content
-     * @param array $options Options (unused currently)
+     * @param array $options Options from osTicket; 'image_options' names the entry since 1.18.5
      */
     function __construct($body, $options=array()) {
         parent::__construct($body, 'markdown', $options);
@@ -46,7 +47,11 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
      * This is the main rendering method called by osTicket when displaying
      * thread entries in UI, emails, and PDFs.
      *
-     * @param string|bool $output Output mode: 'email', 'pdf', or false for HTML
+     * Uploaded images are references (cid:) in the HTML. osTicket needs them to
+     * attach the files when it saves the HTML, and for emails and PDFs. Only the
+     * output for the browser ('html') gets URLs.
+     *
+     * @param string|bool $output Output mode: 'html', 'email', 'pdf', or false for HTML to be saved
      * @return string Rendered HTML
      */
     function display($output=false) {
@@ -72,8 +77,12 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
             // PDF export needs clean HTML without styles
             return $this->prepareForPdf($html);
 
+        case 'html':
+            // The browser cannot load references
+            $entryId = $this->options['image_options']['object_id'] ?? null;
+            return EntryImages::addUrls($html, $this->body, $entryId === null ? null : (int) $entryId);
+
         default:
-            // Default: Return sanitized HTML for web display
             return $html;
         }
     }
@@ -105,9 +114,7 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
     }
 
     /**
-     * Convert to HTML (alias for display())
-     *
-     * Used by various osTicket components that expect toHtml() method
+     * Get the HTML that osTicket shows in the browser
      *
      * @return string Rendered HTML
      */
@@ -124,14 +131,14 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
      */
     function getSearchable() {
         // Convert to HTML first
-        $html = $this->toHtml();
+        $html = $this->display();
 
         // Strip HTML tags to get plain text
         return Format::html2text($html);
     }
 
     /**
-     * Get clean HTML for display (backward compatibility)
+     * Get the HTML that osTicket saves
      *
      * @return string Rendered HTML
      */

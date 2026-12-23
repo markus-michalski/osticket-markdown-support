@@ -50,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Ticket messages, client replies, task descriptions and comments in dialogs keep their line breaks and structure in Markdown format. The forms for ticket messages and client replies show the full editor with image upload and, for signed-in users, a preview
 - Rich text fields with existing content, such as an edited HTML entry, open in HTML format instead of showing their HTML tags. An edited HTML entry only becomes a Markdown entry if you switch to Markdown
 - The format selection is always above the text and stays there after switching from HTML to Markdown
+- Uploaded images are displayed in saved Markdown entries, also in existing ones, for agents and clients. Only images attached to the entry are loaded
 - Images that clients upload in the Markdown editor are kept when the ticket or reply is saved
 - Selecting another help topic keeps the Markdown text of a new ticket
 - With rich text disabled in osTicket, emails contain the Markdown text instead of HTML tags

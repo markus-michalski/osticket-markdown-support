@@ -336,6 +336,23 @@ if (!class_exists('TextThreadEntryBody', false)) {
 }
 
 /**
+ * Mock Attachment model
+ */
+class Attachment {
+    public static function objects() {
+        return new self();
+    }
+
+    public function filter($criteria) {
+        return \MarkdownSupport\Tests\Support\FakeAttachments::find($criteria);
+    }
+}
+
+if (!class_exists('Attachment', false)) {
+    class_alias(Attachment::class, 'Attachment');
+}
+
+/**
  * Mock Format utility class (osTicket's HTML sanitization)
  */
 class Format {
@@ -354,8 +371,13 @@ class Format {
         return self::safe_html(self::localizeInlineImages($html));
     }
 
+    /**
+     * Like osTicket 1.18, turns file.php URLs of images into references
+     */
     public static function localizeInlineImages($html) {
-        return $html;
+        return preg_replace(
+            '`<img src="(?:https?:/)?(?:/[^/"]+)*?/file\\.php\\?(?:\w+=[^&"]+&(?:amp;)?)*?key=([^&"]+)[^"]*`',
+            '<img src="cid:$1', $html);
     }
 
     /**
