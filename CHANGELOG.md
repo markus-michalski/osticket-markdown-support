@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The client form for new tickets (`open.php`) offers the Markdown editor. Visitors who are not signed in have no preview, because it requires a login; if they switch from Markdown to HTML, their text is not rendered
 
 ### Changed
+- **Breaking:** the plugin requires PHP 8.2 or newer (tested with 8.2, 8.3 and 8.4). On older versions it stays inactive, gives the reason in the PHP error log and in its configuration form, and existing Markdown entries show their source. Entries edited in this state become text entries
+- With an installation from Git, `composer install --no-dev` is required after this update; until then the plugin stays inactive in the same way
+- Parsedown is updated from 1.7.4 to 1.8.0, which no longer causes deprecation notices on PHP 8.4. Some Markdown, also in existing entries, is displayed differently:
+  - `1)` starts a numbered list, like `1.`
+  - Nested lists and further paragraphs of a list item have to be indented at least as far as the text of the item: 2 spaces below `- `, 3 below `1. `. With less, items with the same kind of marker become items of the outer list, which changes its numbering; otherwise the list ends there, and a numbered list continues as a new one
+  - Quotes that are separated by a blank line and lists with different markers (`-`, `*`, `+`, `1.`) are no longer joined
+  - A numbered list directly below a text line has to start with 1; tables need a blank line before them and as many columns in the separator line as in the header
+  - Table cells beyond the number of header columns are left out; a text line directly below a table with one column becomes a table row
+  - A list marker without text, such as a single `-`, starts an empty list; URLs in upper case (`HTTP://`) are no longer linked
+  - Code blocks can contain shorter code fences
+  - Entries with more than 20,000 formatting characters or elements, or more than 20,000 lines (nested lines count once per level), are shown as plain text, because they need too much memory
 - In the client portal, only the message field gets the Markdown editor; other rich text fields are saved as HTML and keep osTicket's editor
 - Markdown in rich text fields that are not part of a thread, such as custom ticket fields, is saved as formatted HTML, because osTicket has no Markdown format for them. With rich text disabled in osTicket, these fields keep osTicket's editor
 - Embedded videos become links when switching from HTML to Markdown; so far they were removed
@@ -27,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nothing yet
 
 ### Fixed
+- A Markdown field is no longer removed together with its text when an HTML editor starts around it, also after switching from HTML to Markdown
+- The heading button switches through all six levels, wherever the cursor is in the line
+- The editor files of a new plugin version are loaded with the first request after the update
 - An installation from Git without `composer install` no longer stops osTicket with a fatal error; the plugin stays inactive, gives the reason in the PHP error log and in its configuration form, and existing Markdown entries show their source. Entries edited in this state become text entries. The "Require Markdown Plugin" check of the API Endpoints plugin still passes in this state, as it already does for a disabled plugin
 - Editor assets are no longer appended to PDF print output or other output that is not an HTML document
 - Markdown auto-detection works for tickets created over the JSON and XML API; with detection or an explicit `markdown` format, headings, quotes and blank lines are kept. JSON messages are stored as written, except for emoji and some symbols (such as `©`, `°` and `✓`), which osTicket removes. In XML messages, osTicket removes spaces and line breaks next to entities such as `&gt;` and `&amp;` before the plugin gets the text: put the message in a CDATA section. In XML requests over 4 KB, single spaces or line breaks can be lost even then, so use JSON for long messages

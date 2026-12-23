@@ -68,7 +68,7 @@ XML;
     /**
      * @return array<string, array{string, string}>
      */
-    public function incompleteReports(): array
+    public static function incompleteReports(): array
     {
         return [
             'empty file, run was cut short' => ['', 'is empty'],

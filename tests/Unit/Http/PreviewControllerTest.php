@@ -33,7 +33,7 @@ final class PreviewControllerTest extends TestCase
     {
         return [
             'Markdown' => [self::USER, "# a\n\n**b**", 200, "<h1>a</h1>\n<p><strong>b</strong></p>"],
-            'HTML is escaped' => [self::USER, '<b onx="y">', 200, '<p>&lt;b onx=&quot;y&quot;&gt;</p>'],
+            'HTML is escaped' => [self::USER, '<b onx="y">', 200, '<p>&lt;b onx="y"&gt;</p>'],
             'blank' => [self::USER, " \n", 200, ''],
             'zero' => [self::USER, '0', 200, '<p>0</p>'],
             'without session' => [!self::USER, 'a', 403, null],

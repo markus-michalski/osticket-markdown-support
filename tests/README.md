@@ -36,6 +36,18 @@ composer test:unit
 composer test:integration
 ```
 
+### JavaScript-Tests
+
+Benötigt Node.js 22:
+
+```bash
+npm ci
+npm test
+
+# Nach Änderungen in js/src/: js/markdown-editor.js neu bauen und mit committen
+npm run build
+```
+
 ## 🔒 Security Tests (Critical!)
 
 Die **Security-Tests** sind die kritischsten Tests und prüfen die **2-Layer XSS Prevention**:
@@ -116,7 +128,6 @@ Prüft Plugin-Lifecycle und Bootstrap-Prozess:
 ## 🧪 Test-Framework
 
 - **PHPUnit 10.5**
-- **Mockery 1.6** (für Mocks)
 - **osTicket Mocks** (keine echte osTicket-Installation nötig!)
 
 ### Mock-Klassen
@@ -137,16 +148,13 @@ Die Test-Suite verwendet Mocks für alle osTicket-Abhängigkeiten:
 
 ```
 tests/
-├── bootstrap.php                       # Test Bootstrap
-├── Mocks/
-│   └── OsTicketMocks.php              # osTicket Mock Classes
-├── Unit/
-│   ├── Security/
-│   │   └── XSSPreventionTest.php      # 20 Security Tests
-│   ├── MarkdownRenderingTest.php      # 30 Rendering Tests
-│   └── EdgeCasesTest.php              # 27 Edge Case Tests
-└── Integration/
-    └── PluginBootstrapTest.php        # 24 Integration Tests
+├── bin/           # Skripte für die CI
+├── Integration/   # Plugin-Lifecycle, fehlende Abhängigkeiten
+├── js/            # Tests des Editors (Node.js)
+├── Mocks/         # osTicket Mock Classes
+├── Support/       # Hilfsklassen für Tests
+├── Unit/          # Unit Tests, Security Tests in Unit/Security/
+└── bootstrap.php  # Test Bootstrap
 ```
 
 ## 🎯 Code Coverage
@@ -175,9 +183,9 @@ Die Test-Suite ist für **GitHub Actions** optimiert:
 Die CI führt `composer test:ci` aus: Der Befehl endet mit einem Fehler, wenn der Testlauf vorzeitig abbricht (z. B. durch `exit` im getesteten Code), `phpunit` allein nicht.
 
 **Matrix Testing:**
-- PHP 8.1
 - PHP 8.2
 - PHP 8.3
+- PHP 8.4
 
 ## 🛡️ Best Practices
 
@@ -204,8 +212,8 @@ Die CI führt `composer test:ci` aus: Der Befehl endet mit einem Fehler, wenn de
 Tests mit detaillierten Fehlermeldungen:
 
 ```bash
-# Verbose-Modus
-vendor/bin/phpunit --verbose
+# Alle Hinweise anzeigen (Deprecations, Warnungen, ...)
+vendor/bin/phpunit --display-all-issues
 
 # Stop bei erstem Fehler
 vendor/bin/phpunit --stop-on-failure
@@ -217,22 +225,9 @@ vendor/bin/phpunit tests/Unit/Security/XSSPreventionTest.php
 vendor/bin/phpunit --filter testParsedownEscapesInlineScriptTags
 ```
 
-## 📊 Test-Metriken
-
-```
-Security Tests:    20 Tests   84 Assertions   ✅ 100% Pass
-Unit Tests:        57 Tests  172 Assertions   ✅ 100% Pass
-Integration Tests: 24 Tests   40 Assertions   ✅ 100% Pass
-─────────────────────────────────────────────────────────
-TOTAL:            101 Tests  296 Assertions   ✅ 100% Pass
-```
-
-**Execution Time:** < 1 Sekunde (sehr schnell!)
-
 ## 🔗 Dokumentation
 
 - [PHPUnit Documentation](https://phpunit.de/documentation.html)
-- [Mockery Documentation](https://docs.mockery.io/)
 - [Parsedown Documentation](https://parsedown.org/)
 
 ## 📝 Changelog

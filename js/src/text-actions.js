@@ -43,22 +43,16 @@ export function insertHeading(editor) {
     const start = textarea.selectionStart;
     const text = textarea.value;
 
-    const lineStart = text.lastIndexOf('\n', start - 1) + 1;
-    const lineText = text.substring(lineStart, start);
-    const hashMatch = lineText.match(/^(#{1,6})\s*/);
+    const lineStart = text.substring(0, start).lastIndexOf('\n') + 1;
+    const line = text.substring(lineStart);
+    const current = line.match(/^(#{1,6})[ \t]*/);
+    const level = current ? current[1].length % 6 + 1 : 1;
+    const oldLength = current ? current[0].length : 0;
+    const marker = '#'.repeat(level) + ' ';
 
-    let hashCount = hashMatch ? hashMatch[1].length : 0;
-    hashCount = (hashCount % 6) + 1;
-    const hashes = '#'.repeat(hashCount) + ' ';
-
-    if (hashMatch) {
-        const newText = text.substring(0, lineStart) + text.substring(lineStart).replace(/^#{1,6}\s*/, hashes);
-        textarea.value = newText;
-        textarea.setSelectionRange(start, start);
-    } else {
-        textarea.value = text.substring(0, lineStart) + hashes + text.substring(lineStart);
-        textarea.setSelectionRange(start + hashes.length, start + hashes.length);
-    }
+    textarea.value = text.substring(0, lineStart) + marker + line.substring(oldLength);
+    const position = Math.max(lineStart + marker.length, start + marker.length - oldLength);
+    textarea.setSelectionRange(position, position);
     editor.textarea.trigger('input');
 }
 

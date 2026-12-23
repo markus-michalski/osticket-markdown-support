@@ -15,7 +15,8 @@ final class MarkdownRenderer extends \Parsedown
     private const MAX_BYTES = 65535; // Length of a stored entry
     private const MAX_ATTRIBUTE_BYTES = 262144;
     private const MAX_DEPTH = 100;
-    private const MAX_LINES = 50000; // Nested blocks count again on each level
+    private const MAX_LINES = 20000; // Nested blocks count again on each level
+    private const MAX_INLINE_ELEMENTS = 20000; // Each one needs 1 to 2 KB of memory
     private const MAX_SECONDS = 1.0;
 
     /** Entries that take longer share a time budget per request */
@@ -27,6 +28,7 @@ final class MarkdownRenderer extends \Parsedown
     private int $depth = 0;
     private int $attributeBytes = 0;
     private int $lineCount = 0;
+    private int $inlineCount = 0;
     private float $deadline;
 
     public static function render(string $markdown): string
@@ -44,7 +46,7 @@ final class MarkdownRenderer extends \Parsedown
         );
 
         try {
-            return $renderer->text($markdown);
+            return $renderer->text(self::replaceInvalidUtf8($markdown));
         } catch (RenderLimitException $e) {
             return self::asText($markdown);
         } finally {
@@ -55,14 +57,26 @@ final class MarkdownRenderer extends \Parsedown
         }
     }
 
+    /**
+     * Parsedown would drop text that is not valid UTF-8. osTicket also runs without the
+     * mbstring extension, but has no replacement for mb_scrub().
+     */
+    private static function replaceInvalidUtf8(string $text): string
+    {
+        return htmlspecialchars_decode(htmlspecialchars($text, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8'), ENT_NOQUOTES);
+    }
+
     private static function asText(string $markdown): string
     {
         return '<pre>' . htmlspecialchars($markdown, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</pre>';
     }
 
-    protected function lines(array $lines)
+    /**
+     * Parsedown calls this for each level of nested blocks
+     */
+    protected function linesElements(array $lines)
     {
-        $this->enter();
+        $this->checkTime();
 
         $this->lineCount += count($lines);
         if ($this->lineCount > self::MAX_LINES) {
@@ -76,10 +90,7 @@ final class MarkdownRenderer extends \Parsedown
             }
         }
 
-        $html = parent::lines($lines);
-        $this->depth--;
-
-        return $html;
+        return parent::linesElements($lines);
     }
 
     /**
@@ -104,27 +115,22 @@ final class MarkdownRenderer extends \Parsedown
         return implode('', $expanded);
     }
 
-    public function line($text, $nonNestables = [])
-    {
-        $this->enter();
-        $html = parent::line($text, $nonNestables);
-        $this->depth--;
-
-        return $html;
-    }
-
     /**
-     * Parsedown calls this after each inline element
+     * Parsedown calls this for the text between inline elements
      */
-    protected function unmarkedText($text)
+    protected function inlineText($text)
     {
         $this->checkTime();
+        if (++$this->inlineCount > self::MAX_INLINE_ELEMENTS) {
+            throw new RenderLimitException('Markdown contains too many inline elements');
+        }
 
-        return parent::unmarkedText($text);
+        return parent::inlineText($text);
     }
 
     /**
-     * Link references can repeat a long URL many times
+     * An element with a handler contains Markdown that is parsed now, so each one is
+     * a nesting level. Link references can repeat a long URL many times.
      */
     protected function element(array $Element)
     {
@@ -135,7 +141,18 @@ final class MarkdownRenderer extends \Parsedown
             throw new RenderLimitException('Markdown contains too many long links');
         }
 
-        return parent::element($Element);
+        if (!isset($Element['handler'])) {
+            return parent::element($Element);
+        }
+
+        $this->checkTime();
+        if (++$this->depth > self::MAX_DEPTH) {
+            throw new RenderLimitException('Markdown is nested too deeply');
+        }
+        $html = parent::element($Element);
+        $this->depth--;
+
+        return $html;
     }
 
     /**
@@ -162,6 +179,19 @@ final class MarkdownRenderer extends \Parsedown
         return parent::blockFencedCodeContinue($Line, $Block);
     }
 
+    /**
+     * Parsedown takes "0" as first item of a list for an empty item
+     */
+    protected function blockList($Line, ?array $CurrentBlock = null)
+    {
+        $Block = parent::blockList($Line, $CurrentBlock);
+        if (isset($Block) && $Block['li']['handler']['argument'] === [] && substr($Line['text'], -1) === '0') {
+            $Block['li']['handler']['argument'] = ['0'];
+        }
+
+        return $Block;
+    }
+
     protected function blockListContinue($Line, array $Block)
     {
         $this->checkTime();
@@ -181,17 +211,6 @@ final class MarkdownRenderer extends \Parsedown
         $this->checkTime();
 
         return parent::blockTableContinue($Line, $Block);
-    }
-
-    protected function blockFencedCode($Line)
-    {
-        $text = $Line['text'];
-        $length = strspn($text, $text[0]);
-        if ($length < 3 || strpos($text, '`', $length) !== false) {
-            return null;
-        }
-
-        return parent::blockFencedCode($Line);
     }
 
     /**
@@ -218,16 +237,21 @@ final class MarkdownRenderer extends \Parsedown
             $offset = $end + $endLength;
         }
 
-        return ['extent' => $length, 'markup' => str_repeat('`', $length)];
+        return ['extent' => $length, 'element' => ['text' => str_repeat('`', $length)]];
     }
 
-    private function enter(): void
+    /**
+     * Parsedown finds only complete entities such as &copy; here, which are safe as
+     * HTML. In safe mode it would escape them a second time.
+     */
+    protected function inlineSpecialCharacter($Excerpt)
     {
-        $this->checkTime();
-
-        if (++$this->depth > self::MAX_DEPTH) {
-            throw new RenderLimitException('Markdown is nested too deeply');
+        $Inline = parent::inlineSpecialCharacter($Excerpt);
+        if (isset($Inline['element']['rawHtml'])) {
+            $Inline['element']['allowRawHtmlInSafeMode'] = true;
         }
+
+        return $Inline;
     }
 
     private function checkTime(): void

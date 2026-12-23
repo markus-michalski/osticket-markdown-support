@@ -55,6 +55,10 @@ class PluginBootstrapTest extends TestCase
         ConfigCache::resetInstance();
         \Plugin::$translations = [];
         \OsticketConfig::$richText = true;
+        FakeDatabase::$fail = false;
+        if (is_file(self::installedPluginFile())) {
+            unlink(self::installedPluginFile());
+        }
         $_POST = [];
         unset($_SERVER['REQUEST_METHOD']);
 
@@ -217,10 +221,50 @@ class PluginBootstrapTest extends TestCase
      */
     public function testEnableSetsInstalledVersion(): void
     {
+        self::installVersion('4.5.6');
+
         $this->plugin->enable();
 
-        $version = $this->plugin->getConfig()->get('installed_version');
-        $this->assertNotNull($version, 'Installed version should be set');
+        $this->assertSame('4.5.6', $this->plugin->getConfig()->get('installed_version'));
+    }
+
+    public function testEnableReportsWhyOsTicketCannotCreateTheInstance(): void
+    {
+        $plugin = new class extends MarkdownPlugin {
+            public function addInstance($vars, &$errors)
+            {
+                $errors['name'] = 'already in use';
+                return false;
+            }
+        };
+
+        $log = self::captureLog(function () use ($plugin): void {
+            $this->assertSame(['name' => 'already in use'], $plugin->enable());
+        });
+
+        $this->assertStringContainsString('Failed to auto-create instance: {"name":"already in use"}', $log);
+    }
+
+    public function testAssetsOfANewVersionAreLoadedImmediately(): void
+    {
+        self::installVersion('4.5.6');
+        $this->plugin->bootstrap();
+
+        ob_start();
+        Signal::send('object.view', new Ticket(123, 'TEST-123'));
+        $output = ob_get_clean();
+
+        $this->assertSame('4.5.6', $this->plugin->getConfig()->get('installed_version'));
+        $this->assertStringContainsString('markdown-editor.js?v=4.5.6', $output);
+    }
+
+    public function testAnOlderVersionIsNotStored(): void
+    {
+        self::installVersion('0.9.0');
+
+        $this->plugin->bootstrap();
+
+        $this->assertSame('1.0.0', $this->plugin->getConfig()->get('installed_version'));
     }
 
     /**
@@ -350,6 +394,19 @@ class PluginBootstrapTest extends TestCase
         $this->assertSame(TemporaryOsTicket::THREAD_CLASS, file_get_contents(INCLUDE_DIR . 'class.thread.php'));
     }
 
+    public function testOsTicketStaysPatchedIfEntriesCannotBeConverted(): void
+    {
+        $this->plugin->init();
+        FakeDatabase::$fail = true;
+
+        $log = self::captureLog(function (): void {
+            Signal::send('model.deleted', $this->plugin);
+        });
+
+        $this->assertStringContainsString('Failed to convert Markdown entries', $log);
+        $this->assertStringContainsString("case 'markdown':", file_get_contents(INCLUDE_DIR . 'class.thread.php'));
+    }
+
     public function testDeletingOtherObjectsChangesNothing(): void
     {
         FakeDatabase::$queries = [];
@@ -428,10 +485,10 @@ class PluginBootstrapTest extends TestCase
      */
     public function testGetPluginUrlReturnsCorrectPath(): void
     {
-        $url = $this->plugin->getPluginUrl();
+        // osTicket allows any folder name
+        $folder = basename(dirname(__DIR__, 2));
 
-        $this->assertStringContainsString('/include/plugins/', $url);
-        $this->assertStringContainsString('markdown-support', $url);
+        $this->assertSame('/include/plugins/' . $folder, $this->plugin->getPluginUrl());
     }
 
     /**
@@ -561,5 +618,32 @@ class PluginBootstrapTest extends TestCase
 
         $this->assertIsArray($config);
         $this->assertArrayHasKey('default_format', $config);
+    }
+
+    private static function installedPluginFile(): string
+    {
+        return INCLUDE_DIR . 'plugins/' . basename(dirname(__DIR__, 2)) . '/plugin.php';
+    }
+
+    private static function installVersion(string $version): void
+    {
+        $file = self::installedPluginFile();
+        if (!is_dir(dirname($file))) {
+            mkdir(dirname($file));
+        }
+        file_put_contents($file, '<?php return ' . var_export(['version' => $version], true) . ';');
+    }
+
+    private static function captureLog(callable $code): string
+    {
+        $file = tempnam(sys_get_temp_dir(), 'log');
+        $previous = ini_set('error_log', $file);
+        try {
+            $code();
+            return (string) file_get_contents($file);
+        } finally {
+            ini_set('error_log', (string) $previous);
+            unlink($file);
+        }
     }
 }

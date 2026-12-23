@@ -21,6 +21,7 @@ final class CorePatcherTest extends TestCase
 
     protected function tearDown(): void
     {
+        chmod($this->osTicket->include, 0755);
         $this->osTicket->remove();
     }
 
@@ -90,6 +91,38 @@ final class CorePatcherTest extends TestCase
         self::assertTrue($this->patcher->removePatch());
 
         self::assertSame("<?php\n// different\n", file_get_contents($this->osTicket->threadFile));
+    }
+
+    public function testProtectedThreadClassStaysUnchanged(): void
+    {
+        if (posix_getuid() === 0) {
+            self::markTestSkipped('root can write to all files');
+        }
+        $this->protect();
+        self::assertFalse($this->patcher->patchFromFormattedText());
+        self::assertSame(TemporaryOsTicket::THREAD_CLASS, file_get_contents($this->osTicket->threadFile));
+
+        chmod($this->osTicket->include, 0755);
+        self::assertTrue($this->patcher->patchFromFormattedText());
+        $this->protect();
+        self::assertFalse($this->patcher->removePatch());
+        self::assertStringContainsString("case 'markdown':", file_get_contents($this->osTicket->threadFile));
+    }
+
+    private function protect(): void
+    {
+        chmod($this->osTicket->threadFile, 0444);
+        chmod($this->osTicket->include, 0555);
+        clearstatcache();
+    }
+
+    public function testMissingThreadClassIsReported(): void
+    {
+        unlink($this->osTicket->threadFile);
+
+        self::assertFalse($this->patcher->patchFromFormattedText());
+        self::assertTrue($this->patcher->removePatch());
+        self::assertFileDoesNotExist($this->osTicket->threadFile);
     }
 
     public function testIncompleteThreadClassStaysUnchanged(): void

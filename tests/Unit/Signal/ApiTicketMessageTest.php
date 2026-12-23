@@ -15,8 +15,6 @@ require_once __DIR__ . '/../../Support/database-functions.php';
 /**
  * Tickets created over the API: osTicket wraps the message in a body object
  * and stores a text message with escaped HTML
- *
- * @covers \MarkdownSupport\Signal\ThreadEntryHandler
  */
 final class ApiTicketMessageTest extends TestCase
 {

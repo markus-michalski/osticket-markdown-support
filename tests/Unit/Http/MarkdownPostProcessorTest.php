@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace MarkdownSupport\Tests\Unit\Http;
 
 use MarkdownSupport\Http\MarkdownPostProcessor;
+use MarkdownSupport\Tests\Support\FakeDatabase;
 use PHPUnit\Framework\TestCase;
 
-/**
- * @covers \MarkdownSupport\Http\MarkdownPostProcessor
- */
+require_once __DIR__ . '/../../Support/database-functions.php';
+
 final class MarkdownPostProcessorTest extends TestCase
 {
     private MarkdownPostProcessor $processor;
@@ -131,6 +131,29 @@ final class MarkdownPostProcessorTest extends TestCase
     {
         $this->processor->recordEntry(42, 'R', 'bold');
         self::assertFalse($this->processor->wasProcessed());
+    }
+
+    public function testFailedRestoreIsLogged(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST['format'] = 'markdown';
+        $_POST['response'] = '**bold**';
+        $this->processor->preProcess();
+        $this->processor->recordEntry(42, 'R', $_POST['response']);
+        $file = tempnam(sys_get_temp_dir(), 'log');
+        $previous = ini_set('error_log', $file);
+        FakeDatabase::$fail = true;
+
+        try {
+            $this->processor->restoreMarkdownInDatabase();
+            $log = file_get_contents($file);
+        } finally {
+            FakeDatabase::$fail = false;
+            ini_set('error_log', (string) $previous);
+            unlink($file);
+        }
+
+        self::assertStringContainsString('Failed to restore Markdown for entry 42', $log);
     }
 
     public function testRestoreSkipsWithoutEntry(): void

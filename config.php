@@ -12,6 +12,9 @@ if (defined('INCLUDE_DIR') && file_exists(INCLUDE_DIR . 'class.plugin.php')) {
  * to control Markdown functionality and behavior.
  */
 class MarkdownConfig extends PluginConfig {
+    // The renderer overrides internal methods of this version, see composer.json
+    const MIN_PARSEDOWN = '1.8.0';
+    const UNSUPPORTED_PARSEDOWN = '1.9';
 
     /**
      * Translate strings (for i18n support)
@@ -111,14 +114,78 @@ class MarkdownConfig extends PluginConfig {
     }
 
     /**
-     * Explain why an active plugin does nothing if the Composer dependencies are missing
+     * Load the Composer dependencies if the plugin can run
+     *
+     * A Git clone does not contain vendor/, and after an update with Git the folder can
+     * still contain another version of Parsedown, which does not work with the renderer.
+     *
+     * @return string|null 'php', 'vendor' or 'parsedown', null if nothing is missing
+     */
+    static function getMissingRequirement() {
+        if (PHP_VERSION_ID < 80200) {
+            return 'php';
+        }
+
+        $autoloader = __DIR__ . '/vendor/autoload.php';
+        if (!is_file($autoloader)) {
+            return 'vendor';
+        }
+        require_once $autoloader;
+
+        return class_exists('Parsedown')
+            && version_compare(Parsedown::version, self::MIN_PARSEDOWN, '>=')
+            && version_compare(Parsedown::version, self::UNSUPPORTED_PARSEDOWN, '<')
+            ? null
+            : 'parsedown';
+    }
+
+    /**
+     * @return string Reason for the PHP error log, empty if nothing is missing
+     */
+    static function describeMissingRequirement() {
+        switch (self::getMissingRequirement()) {
+            case 'php':
+                return 'PHP 8.2 or newer is required, this is PHP ' . PHP_VERSION . '.';
+            case 'vendor':
+                return 'vendor/autoload.php not found. Run `composer install --no-dev` in the plugin folder.';
+            case 'parsedown':
+                // Another plugin can have loaded its own Parsedown
+                $found = class_exists('Parsedown')
+                    ? (new ReflectionClass('Parsedown'))->getFileName() . ' contains ' . Parsedown::version
+                    : 'the class was not found';
+                return 'Parsedown 1.8 is required, but ' . $found
+                    . '. Run `composer install --no-dev` in the plugin folder.';
+            default:
+                return '';
+        }
+    }
+
+    /**
+     * Explain why an active plugin does nothing if a requirement is missing
      *
      * @param callable $__ Translation function
-     * @return array Notice without a value, empty if the dependencies are installed
+     * @return array Notice without a value, empty if nothing is missing
      */
     private static function getDependencyNotice($__) {
-        if (is_file(__DIR__ . '/vendor/autoload.php')) {
+        $missing = self::getMissingRequirement();
+        if ($missing === null) {
             return array();
+        }
+        if ($missing === 'php') {
+            return array(
+                'missing_dependencies' => new SectionBreakField(array(
+                    'label' => $__('Markdown Support is inactive: the PHP version is too old'),
+                    'hint' => $__('The plugin requires PHP 8.2 or newer.')
+                ))
+            );
+        }
+        if ($missing === 'parsedown') {
+            return array(
+                'missing_dependencies' => new SectionBreakField(array(
+                    'label' => $__('Markdown Support is inactive: the Parsedown version is not supported'),
+                    'hint' => $__('Run "composer install --no-dev" in the plugin folder after each update with Git. The PHP error log contains the path of the loaded version.')
+                ))
+            );
         }
 
         return array(

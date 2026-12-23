@@ -10,16 +10,17 @@ composer install
 
 ## Requirements
 
-- PHP 7.4+ (recommended: 8.1+)
+- PHP 8.2–8.4
 - osTicket 1.18.0–1.18.5 (for integration testing)
 - Composer
+- Node.js 22 (for changes to the editor)
 
 ## Code Style
 
 - **Language:** PHP, JavaScript, CSS
 - **PHP Standard:** PSR-12
 - **Comments:** English
-- **Testing:** PHPUnit 9
+- **Testing:** PHPUnit 10.5
 
 ## Architecture
 
@@ -52,6 +53,15 @@ views/                          # Template overrides
 ```
 
 `composer test:ci` runs all tests like the CI and exits with an error if the run is cut short, for example by `exit` in tested code; plain `phpunit` does not.
+
+```bash
+# JavaScript tests
+npm ci
+npm test
+
+# Rebuild js/markdown-editor.js after changes in js/src/ and commit it; the CI fails if it is outdated
+npm run build
+```
 
 ## CI
 

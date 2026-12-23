@@ -9,7 +9,7 @@ use MarkdownSupport\Tests\Support\TemporaryOsTicket;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Installation from Git without composer install
+ * Installation from Git without composer install, or on a PHP version that is too old
  *
  * @group integration
  */
@@ -82,6 +82,58 @@ PHP
         self::assertStringContainsString('inactive', $run['result'][2]);
         self::assertStringContainsString('composer install --no-dev', $run['result'][3]);
         self::assertTrue($run['result'][4]);
+    }
+
+    public function testPluginStaysInactiveOnOldPhpVersions(): void
+    {
+        $this->installation->requireNewerPhp();
+        $run = $this->runCode(<<<'PHP'
+$plugin->init();
+$plugin->bootstrap();
+$options = (new MarkdownConfig())->getOptions();
+$notice = $options['missing_dependencies'];
+$result = [$notice->get('label'), $notice->get('hint'), build_entry('**a** <b>')->toHtml()];
+PHP
+        );
+
+        self::assertStringContainsString('PHP version is too old', $run['result'][0]);
+        self::assertStringContainsString('PHP 8.2', $run['result'][1]);
+        self::assertStringContainsString('**a** &lt;b&gt;', $run['result'][2]);
+        self::assertSame(1, substr_count($run['log'], "\n"), $run['log']);
+        self::assertStringContainsString(
+            'PHP 8.2 or newer is required, this is PHP ' . PHP_VERSION . '. The plugin stays inactive.',
+            $run['log']
+        );
+    }
+
+    /**
+     * After an update with Git, vendor/ can still contain the old version; another plugin
+     * can have loaded any version
+     *
+     * @testWith ["1.7.4"]
+     *           ["1.8.0-beta-7"]
+     *           ["1.9.0"]
+     */
+    public function testPluginStaysInactiveWithAnotherParsedown(string $version): void
+    {
+        $this->installation->addAutoloader("class Parsedown { const version = '$version'; }");
+        $run = $this->runCode(<<<'PHP'
+$plugin->init();
+$plugin->bootstrap();
+$options = (new MarkdownConfig())->getOptions();
+$notice = $options['missing_dependencies'];
+$result = [$notice->get('label'), $notice->get('hint'), build_entry('- a <b>')->toHtml()];
+PHP
+        );
+
+        self::assertStringContainsString('Parsedown version is not supported', $run['result'][0]);
+        self::assertStringContainsString('composer install --no-dev', $run['result'][1]);
+        self::assertStringContainsString('- a &lt;b&gt;', $run['result'][2]);
+        self::assertSame(1, substr_count($run['log'], "\n"), $run['log']);
+        self::assertMatchesRegularExpression(
+            '~Parsedown 1\.8 is required, but \S+/vendor/autoload\.php contains ' . preg_quote($version) . '\. ~',
+            $run['log']
+        );
     }
 
     public function testConfigurationFormHasNoNoticeWithDependencies(): void

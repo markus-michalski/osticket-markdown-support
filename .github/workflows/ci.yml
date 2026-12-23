@@ -13,7 +13,7 @@ jobs:
 
     strategy:
       matrix:
-        php-version: ['7.4', '8.0', '8.1', '8.2', '8.3']
+        php-version: ['8.2', '8.3', '8.4']
 
     steps:
       - name: Checkout code
@@ -43,6 +43,30 @@ jobs:
       - name: Run PHPUnit Tests
         # Fails if the run is cut short: a call to exit() in tested code ends PHPUnit with exit code 0
         run: composer test:ci
+
+  old-php:
+    name: Files Loaded on Old PHP Versions
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 7.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '7.4'
+          coverage: none
+
+      - name: PHP Syntax Check
+        # A syntax error here would stop osTicket before the plugin can report the PHP version
+        run: |
+          for file in plugin.php config.php class.MarkdownPlugin.php markdown-body-fallback.php src/Core/CorePatcher.php src/File/AtomicFile.php i18n/de/LC_MESSAGES/markdown-support.mo.php; do
+            php -l "$file" || exit 1
+          done
+
+      - name: Run the Plugin
+        run: php tests/bin/check-old-php.php
 
   javascript:
     name: JavaScript Tests
