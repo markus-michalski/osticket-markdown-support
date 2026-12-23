@@ -28,7 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Embedded videos become links when switching from HTML to Markdown; so far they were removed
 - CI fails when the PHPUnit run is cut short, for example by `exit` in tested code
 - CI checks the PHP code style (PSR-12)
-- The README is limited to installation and updates; configuration, usage and troubleshooting are in the [documentation](https://faq.markus-michalski.net/en/osticket/markdown-support). The plugin description names the change to `class.thread.php`, and the plugin links to its own repository
+- The README is limited to installation and updates; configuration, usage and troubleshooting are in the [documentation](https://faq.markus-michalski.net/en/osticket/markdown-support). The plugin description names the change to `class.thread.php`
 - CI uses GitHub Actions pinned to commit SHAs, and Dependabot keeps them up to date
 - Markdown auto-detection needs a clearer signal, also in web forms: lists need at least two items of the same level (nested items and indented lines can be between them), a heading with a single `#` needs a blank line or the end of the text after it, and italic text, inline code, quotes or horizontal rules alone are no longer enough
 - With auto-convert on, tickets created over the API are now converted, too; send the format `text` for machine-generated text that has to stay as it is
@@ -60,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With rich text disabled in osTicket, emails contain the Markdown text instead of HTML tags
 - All texts of the editor are translated into the user's language, so far some were always English and others always German; the German translation is complete
 - The German translation is also used with osTicket's language pack `de`; it was only found for the locale `de_DE`. If PHP uses APCu, restart PHP or clear its cache after the update, because osTicket keeps translations there
+- The Plugin Update Checker plugin finds new versions of this plugin; so far the link in `plugin.php` pointed to a repository that does not exist. Versions up to 2.3.0 do not report this update, so install it manually
 
 ### Security
 - Nothing yet
