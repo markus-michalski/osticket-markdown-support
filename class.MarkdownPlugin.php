@@ -3,15 +3,14 @@
 /**
  * Markdown Support Plugin for osTicket 1.18.0–1.18.5
  *
- * Adds Markdown formatting support for ticket threads using a reflection-based
- * approach that doesn't require core file modifications.
+ * Adds Markdown formatting support for ticket threads. Extends osTicket at runtime
+ * and adds one case to include/class.thread.php.
  *
  * Features:
  * - Markdown-to-HTML rendering with Parsedown
  * - 2-layer XSS protection (Parsedown SafeMode + Format::safe_html())
  * - Email/PDF export support
  * - Search indexing support
- * - No core file modifications needed (except one minimal patch)
  *
  * Architecture:
  * - ConfigCache: Singleton for config caching (solves Signal callback issue)

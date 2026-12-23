@@ -1,44 +1,46 @@
 # Markdown Support Plugin - Test Suite
 
-Vollständige Test-Suite für das osTicket Markdown Support Plugin mit Fokus auf **Security**, **Rendering** und **Integration**.
+Tests für das osTicket Markdown Support Plugin. Die PHP-Tests laufen mit Mocks, eine osTicket-Installation ist nicht nötig.
 
-## 📊 Test Coverage
+## Voraussetzungen
 
-- **3 Test-Suiten:**
-  - ✅ **Security Tests** - XSS Prevention
-  - ✅ **Unit Tests** - Markdown Rendering + Edge Cases
-  - ✅ **Integration Tests** - Plugin Lifecycle
+- PHP 8.2–8.4
+- Composer
+- PHPUnit 10.5
+- Node.js 22 (JavaScript-Tests)
 
-## 🚀 Schnellstart
-
-### Installation
+## PHP-Tests
 
 ```bash
 composer install
-```
 
-### Alle Tests ausführen
-
-```bash
+# Alle PHP-Tests
 composer test
-```
 
-### Test-Suites einzeln ausführen
+# Wie in der CI
+composer test:ci
 
-```bash
-# Security Tests (HÖCHSTE PRIORITÄT!)
-composer test:security
-
-# Unit Tests (Rendering + Edge Cases)
+# Einzelne Suites
 composer test:unit
-
-# Integration Tests (Plugin Bootstrap)
+composer test:security
 composer test:integration
 ```
 
-### JavaScript-Tests
+`composer test:ci` endet mit einem Fehler, wenn der Testlauf vorzeitig abbricht (z. B. durch `exit` im getesteten Code), `composer test` allein nicht. Deprecations, Warnungen und als riskant eingestufte Tests lassen den Lauf fehlschlagen (`phpunit.xml.dist`).
 
-Benötigt Node.js 22:
+### Suites
+
+| Suite | Verzeichnis | Inhalt |
+|---|---|---|
+| Unit | `tests/Unit/` (ohne `Security/`) | Rendering, Erkennung, Konfiguration, Serviceklassen, Übersetzungen, Grenzfälle |
+| Security | `tests/Unit/Security/` | XSS-Schutz bei Rendering, API-Tickets, Bildern und fehlenden Abhängigkeiten |
+| Integration | `tests/Integration/` | Plugin-Lebenszyklus, Bootstrap, fehlende Abhängigkeiten |
+
+Der XSS-Schutz hat zwei Schichten: Parsedown im SafeMode und `Format::safe_html()`. Änderungen daran brauchen einen Test in `tests/Unit/Security/`.
+
+## JavaScript-Tests
+
+Die Tests des Editors liegen in `tests/js/`:
 
 ```bash
 npm ci
@@ -48,196 +50,47 @@ npm test
 npm run build
 ```
 
-## 🔒 Security Tests (Critical!)
-
-Die **Security-Tests** sind die kritischsten Tests und prüfen die **2-Layer XSS Prevention**:
-
-1. **Layer 1:** Parsedown SafeMode (escaped inline HTML)
-2. **Layer 2:** Format::safe_html() (entfernt javascript: URLs)
-
-### Getestete XSS-Vektoren
-
-- ✅ Inline `<script>` tags
-- ✅ `<img src=x onerror=alert(1)>`
-- ✅ `[Link](javascript:alert(1))`
-- ✅ URL-encoded JavaScript (`java%09script:`)
-- ✅ Event handlers (`onclick`, `onerror`, `onload`)
-- ✅ Data URIs (`data:text/html;base64,...`)
-- ✅ SVG-based XSS
-- ✅ Case variations (`JavaScript:`, `JAVASCRIPT:`)
-- ✅ `<iframe>`, `<object>`, `<embed>`, `<applet>` tags
-- ✅ `<meta>`, `<link>`, `<form>`, `<style>` tags
-- ✅ HTML entity-encoded XSS
-- ✅ Base64-encoded data URIs
-- ✅ Mixed Markdown + HTML XSS
-- ✅ Nested XSS attempts
-
-**Alle Security-Tests müssen GRÜN sein!**
-
-```bash
-composer test:security
-```
-
-## 📝 Unit Tests
-
-### Markdown Rendering Tests
-
-Prüft alle Standard-Markdown-Features:
-
-- Inline Formatting (Bold, Italic, Strikethrough, Code)
-- Headings (H1-H6)
-- Links (Inline, Reference, Autolinks)
-- Lists (Ordered, Unordered, Nested)
-- Code Blocks (Fenced, Indented, Language-tagged)
-- Blockquotes (Simple, Nested)
-- Images
-- Horizontal Rules
-- Line Breaks
-- HTML Entities
-- Real-World Ticket Response Example
-
-### Edge Cases Tests
-
-Prüft Robustheit und Error Handling:
-
-- Empty/NULL Input
-- Whitespace-only Input
-- Very Long Content (10,000 Zeilen) - Performance
-- Deep Nesting (50 Ebenen) - Stack Overflow Prevention
-- UTF-8 Multibyte Characters (Emojis, Chinese, German)
-- Invalid UTF-8 (Graceful Handling)
-- Output Modes (`html`, `email`, `pdf`)
-- Method Tests (`toHtml()`, `getSearchable()`, `isEmpty()`)
-- Malformed Markdown
-- Mixed Line Endings
-- Binary Data
-
-## 🔧 Integration Tests
-
-Prüft Plugin-Lifecycle und Bootstrap-Prozess:
-
-- Plugin ist Singleton
-- Reflection-based Extension (ThreadEntryBody::$types += 'markdown')
-- Signal Handlers (object.view, threadentry.created)
-- Plugin Lifecycle (enable, disable, bootstrap)
-- Asset Injection (CSS, JavaScript)
-- Configuration Management
-- Version Checking
-- Multiple Bootstrap Calls (Idempotent)
-
-## 🧪 Test-Framework
-
-- **PHPUnit 10.5**
-- **osTicket Mocks** (keine echte osTicket-Installation nötig!)
-
-### Mock-Klassen
-
-Die Test-Suite verwendet Mocks für alle osTicket-Abhängigkeiten:
-
-- `Plugin` - Base Plugin Class
-- `PluginConfig` - Configuration Management
-- `ThreadEntryBody` - Base Body Class
-- `Format` - HTML Sanitization
-- `Signal` - Event System
-- `Ticket` - Ticket Object
-- Form Fields (`BooleanField`, `ChoiceField`, `TextboxField`)
-
-**Vorteil:** Tests laufen **OHNE** osTicket-Installation!
-
-## 📂 Test-Struktur
+## Struktur
 
 ```
 tests/
 ├── bin/           # Skripte für die CI
-├── Integration/   # Plugin-Lifecycle, fehlende Abhängigkeiten
+├── Integration/   # Plugin-Lebenszyklus, fehlende Abhängigkeiten
 ├── js/            # Tests des Editors (Node.js)
-├── Mocks/         # osTicket Mock Classes
+├── Mocks/         # Ersatz für die osTicket-Klassen
 ├── Support/       # Hilfsklassen für Tests
-├── Unit/          # Unit Tests, Security Tests in Unit/Security/
-└── bootstrap.php  # Test Bootstrap
+├── Unit/          # Unit-Tests, Security-Tests in Unit/Security/
+└── bootstrap.php  # Test-Bootstrap
 ```
 
-## 🎯 Code Coverage
+## Code Coverage
 
-Coverage-Report generieren:
+Benötigt eine Coverage-Erweiterung für PHP (Xdebug oder PCOV).
 
 ```bash
-# HTML-Report (coverage/ Verzeichnis)
+# HTML-Report im Verzeichnis coverage/
 composer test:coverage
 
-# Text-Report (Terminal)
+# Report im Terminal
 composer test:coverage-text
 ```
 
-**Ziel:** >90% Code Coverage
+## CI
 
-## 🚨 CI/CD Integration
+GitHub Actions (`.github/workflows/ci.yml`) läuft bei Push und Pull Request auf `main`: `composer test:ci` mit PHP 8.2, 8.3 und 8.4, außerdem die JavaScript-Tests mit Node.js 22 und die Prüfung, ob `js/markdown-editor.js` aktuell ist. Weitere Jobs prüfen den Code-Stil (`composer cs`), die auf alten PHP-Versionen geladenen Dateien (`php -l` und `php tests/bin/check-old-php.php` mit PHP 7.4) und die Pflichtdateien des Pakets.
 
-Die Test-Suite ist für **GitHub Actions** optimiert:
-
-```bash
-# .github/workflows/ci.yml ist konfiguriert
-# Tests laufen automatisch bei Push/PR auf main/develop
-```
-
-Die CI führt `composer test:ci` aus: Der Befehl endet mit einem Fehler, wenn der Testlauf vorzeitig abbricht (z. B. durch `exit` im getesteten Code), `phpunit` allein nicht.
-
-**Matrix Testing:**
-- PHP 8.2
-- PHP 8.3
-- PHP 8.4
-
-## 🛡️ Best Practices
-
-### Security Testing
-
-1. **Immer Security-Tests zuerst laufen lassen**
-2. **Alle XSS-Vektoren müssen geblockt sein**
-3. **Neue XSS-Vektoren IMMER als Test hinzufügen**
-
-### Unit Testing
-
-1. **Test-First-Ansatz** (TDD)
-2. **Jeder Bugfix braucht einen Regression-Test**
-3. **Edge Cases dokumentieren**
-
-### Integration Testing
-
-1. **Plugin-Lifecycle vollständig testen**
-2. **Signal-Handler prüfen**
-3. **Mock-Isolation sicherstellen**
-
-## 🐛 Debugging
-
-Tests mit detaillierten Fehlermeldungen:
+## Debugging
 
 ```bash
 # Alle Hinweise anzeigen (Deprecations, Warnungen, ...)
 vendor/bin/phpunit --display-all-issues
 
-# Stop bei erstem Fehler
+# Beim ersten Fehler stoppen
 vendor/bin/phpunit --stop-on-failure
 
-# Nur bestimmte Test-Klasse
+# Nur eine Testdatei
 vendor/bin/phpunit tests/Unit/Security/XSSPreventionTest.php
 
-# Nur bestimmte Test-Methode
+# Nur eine Testmethode
 vendor/bin/phpunit --filter testParsedownEscapesInlineScriptTags
 ```
-
-## 🔗 Dokumentation
-
-- [PHPUnit Documentation](https://phpunit.de/documentation.html)
-- [Parsedown Documentation](https://parsedown.org/)
-
-## 📝 Changelog
-
-### v1.0.0 (2025-10-20)
-
-- ✅ Initial Test Suite erstellt
-- ✅ 20 Security Tests (XSS Prevention)
-- ✅ 30 Markdown Rendering Tests
-- ✅ 27 Edge Case Tests
-- ✅ 24 Integration Tests
-- ✅ GitHub Actions CI/CD Setup
-- ✅ Code Coverage Integration

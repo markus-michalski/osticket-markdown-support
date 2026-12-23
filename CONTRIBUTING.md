@@ -17,55 +17,71 @@ composer install
 
 ## Code Style
 
-- **Language:** PHP, JavaScript, CSS
+- **Languages:** PHP, JavaScript, CSS
 - **PHP Standard:** PSR-12, checked in CI (`composer cs`, automatic fixes with `composer cs:fix`)
 - **Comments:** English
 - **Testing:** PHPUnit 10.5
 
+Some files are also loaded on older PHP versions and have to run with PHP 7.4: `plugin.php`, `config.php`, `class.MarkdownPlugin.php`, `markdown-body-fallback.php`, `src/Core/CorePatcher.php`, `src/File/AtomicFile.php` and the files in `i18n/de/`. CI checks this with `php -l` and `php tests/bin/check-old-php.php` on PHP 7.4.
+
 ## Architecture
 
-Reflection-based plugin extension — no core modifications required:
+The plugin extends osTicket at runtime (reflection, signals, output buffering). The one change to a core file is a Markdown case that it adds to `include/class.thread.php`.
 
 ```
-plugin.php                      # Plugin metadata
-class.MarkdownPlugin.php        # Main plugin class
-config.php                      # Configuration form
-assets/
-  markdown-editor.js            # Editor with toolbar and shortcuts
-  markdown-editor.css           # Styling (incl. dark mode)
-views/                          # Template overrides
+plugin.php                  # Plugin metadata
+class.MarkdownPlugin.php    # Main plugin class
+config.php                  # Configuration form
+MarkdownDetector.php        # Markdown detection
+markdown-body.php           # Thread entry body class
+markdown-body-fallback.php  # Replacement if dependencies are missing
+src/                        # Service classes (namespace MarkdownSupport\)
+css/                        # Editor stylesheet
+js/src/                     # Editor sources
+js/markdown-editor.js       # Built editor bundle (committed)
+i18n/                       # Translations
+tests/                      # PHPUnit and JavaScript tests, see tests/README.md
 ```
 
 ### Key Design Decisions
 
 - XSS protection via Parsedown SafeMode + Format::safe_html (2-layer security)
-- Auto-detection of Markdown syntax in API-created tickets
+- Optional detection of Markdown syntax, for example in API-created tickets
 - PJAX-compatible JavaScript for dynamic navigation
 
 ## Testing
 
 ```bash
-# Run all tests
-./vendor/bin/phpunit
+# Run all PHP tests
+composer test
 
-# Run specific test file
-./vendor/bin/phpunit tests/Unit/SomeTest.php
+# Run all PHP tests like the CI
+composer test:ci
+
+# Run a specific test file
+vendor/bin/phpunit tests/Unit/MarkdownDetectorTest.php
 ```
 
-`composer test:ci` runs all tests like the CI and exits with an error if the run is cut short, for example by `exit` in tested code; plain `phpunit` does not.
+`composer test:ci` exits with an error if the run is cut short, for example by `exit` in tested code; `composer test` does not.
 
 ```bash
 # JavaScript tests
 npm ci
 npm test
 
-# Rebuild js/markdown-editor.js after changes in js/src/ and commit it; the CI fails if it is outdated
+# Rebuild js/markdown-editor.js after changes in js/src/
 npm run build
 ```
 
+Commit the rebuilt `js/markdown-editor.js` together with the source change; CI fails if it is outdated.
+
+## Changelog
+
+Add your change to [CHANGELOG.md](./CHANGELOG.md) under `## [Unreleased]`.
+
 ## CI
 
-GitHub Actions on push/PR to main.
+GitHub Actions runs on pushes and pull requests to `main`.
 
 ## Commits
 
@@ -83,9 +99,9 @@ test: add or modify tests
 
 1. Create a feature branch from `main`
 2. Make your changes
-3. Ensure all tests pass
+3. Ensure `composer test:ci`, `composer cs` and, for editor changes, `npm test` pass
 4. Open a PR with a clear description
 
 ## License
 
-GPL-2.0, compatible with osTicket core.
+GPL-2.0-or-later, compatible with osTicket core.
