@@ -169,6 +169,25 @@ PHP
         }
     }
 
+    /**
+     * An earlier version was installed again after the migration
+     */
+    public function testEntriesOfAnEarlierVersionAreShownAfterTheMigration(): void
+    {
+        $run = $this->installation->run(<<<'PHP'
+$_SERVER['REQUEST_METHOD'] = 'GET';
+require_once INCLUDE_DIR . 'plugins/markdown-support/src/File/AtomicFile.php';
+require_once INCLUDE_DIR . 'plugins/markdown-support/src/Core/CorePatcher.php';
+(new MarkdownSupport\Core\CorePatcher(INCLUDE_DIR))->patchFromFormattedText();
+Config::$values = ['plugin.markdown-support' => ['entries_migrated' => '1']];
+$plugin->init();
+$result = build_entry('**a** <b>')->toHtml();
+PHP
+        );
+
+        self::assertStringContainsString('**a** &lt;b&gt;', (string) $run['result'], $run['output']);
+    }
+
     public function testNewInstallationDoesNotChangeOsTicket(): void
     {
         $run = $this->runCode(<<<'PHP'

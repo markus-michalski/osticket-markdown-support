@@ -43,7 +43,11 @@
     "test:unit": "phpunit --testsuite=Unit",
     "test:security": "phpunit --testsuite=Security --colors=always",
     "test:integration": "phpunit --testsuite=Integration",
-    "test:osticket": "phpunit -c phpunit-osticket.xml.dist",
+    "test:osticket": [
+      "@php -r \"@unlink('build/phpunit-osticket-junit.xml');\"",
+      "phpunit -c phpunit-osticket.xml.dist --log-junit build/phpunit-osticket-junit.xml",
+      "@php tests/bin/check-test-run.php build/phpunit-osticket-junit.xml"
+    ],
     "test:coverage": "phpunit --coverage-html coverage/",
     "test:coverage-text": "phpunit --coverage-text",
     "cs": "phpcs",

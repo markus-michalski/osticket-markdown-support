@@ -63,7 +63,7 @@ jobs:
       mariadb:
         image: mariadb:10.11
         env:
-          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: '1'
+          MARIADB_ROOT_PASSWORD: osticket
           MARIADB_DATABASE: osticket
         ports:
           - 3306:3306
@@ -97,7 +97,7 @@ jobs:
           OSTICKET_DIR: build/osticket
           DB_HOST: 127.0.0.1
           DB_USER: root
-          DB_PASSWORD: ''
+          DB_PASSWORD: osticket # osTicket does not connect without a password
           DB_NAME: osticket
         run: composer test:osticket
 

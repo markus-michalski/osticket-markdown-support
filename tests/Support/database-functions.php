@@ -16,6 +16,11 @@ if (!function_exists('db_input')) {
         return FakeDatabase::query($sql, (bool) $logError);
     }
 
+    function db_error()
+    {
+        return 'Reason of the database';
+    }
+
     function db_fetch_array($result)
     {
         $row = $result->current();

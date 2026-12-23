@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- "Edit" and "Edit and Resend" show the Markdown source of an entry in the Markdown editor. So far, they contained the HTML
+- "Edit" and "Edit and Resend" show the Markdown source of an entry in the Markdown editor. So far, they showed it in a plain text field
 - The Markdown source of deleted entries is removed by osTicket's cron job
 - The client form for new tickets (`open.php`) offers the Markdown editor. Visitors who are not signed in have no preview, because it requires a login; if they switch from Markdown to HTML, their text is not rendered
 - A security policy (`.github/SECURITY.md`) describes how to report a vulnerability privately

@@ -31,6 +31,8 @@ final class StoredHtml
 
     /**
      * HTML for a new entry, osTicket attaches the uploaded images when it saves it
+     *
+     * @return string Empty if nothing would be visible, for example for a single "-"
      */
     public static function fromMarkdown(string $markdown): string
     {
@@ -39,7 +41,9 @@ final class StoredHtml
         $html = \Format::safe_html(\Format::localizeInlineImages($html), ['decode' => false]);
 
         // The result has to be what osTicket itself would save
-        return (string) \Format::sanitize(self::protect($html));
+        $html = (string) \Format::sanitize(self::protect($html));
+
+        return trim(strip_tags($html, ['img', 'hr'])) === '' ? '' : $html;
     }
 
     /**

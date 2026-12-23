@@ -224,11 +224,12 @@ final class ThreadEntryHandlerTest extends TestCase
         $this->process([
             new FakeThreadEntry(1, 'N', '<strong>Jane</strong> assigned this'),
             new FakeThreadEntry(2, 'N', '**a** `<b>` - c - d</b>'),
+            new FakeThreadEntry(3, 'N', $_POST['note'], 'text'),
         ]);
 
-        self::assertSame([2 => $_POST['note']], FakeDatabase::$sources);
+        self::assertSame([2 => $_POST['note'], 3 => $_POST['note']], FakeDatabase::$sources);
         self::assertSame(
-            [2 => ['body' => StoredHtml::fromMarkdown($_POST['note']), 'format' => 'html']],
+            array_fill(2, 2, ['body' => StoredHtml::fromMarkdown($_POST['note']), 'format' => 'html']),
             FakeDatabase::$updates
         );
     }
@@ -237,12 +238,16 @@ final class ThreadEntryHandlerTest extends TestCase
      * @testWith [{"format": "markdown", "note": ""}]
      *           [{"format": "markdown"}]
      *           [{"format": "markdown", "note": ["a"]}]
+     *           [{"format": "markdown", "note": "**another** text"}]
      */
     public function testSystemNoteIsNotConvertedWithoutText(array $post): void
     {
         $_POST = $post;
 
-        $this->process([new FakeThreadEntry(4, 'N', '<strong>Jane</strong> assigned this')]);
+        $this->process([
+            new FakeThreadEntry(4, 'N', '<strong>Jane</strong> assigned this'),
+            new FakeThreadEntry(5, 'N', 'Assigned to *Jane* by Team', 'text'),
+        ]);
 
         self::assertSame([], FakeDatabase::$updates);
         self::assertSame([], FakeDatabase::$sources);

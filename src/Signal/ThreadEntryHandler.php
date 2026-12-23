@@ -135,7 +135,7 @@ final class ThreadEntryHandler
     }
 
     /**
-     * Get the Markdown of an entry whose format was submitted as "markdown"
+     * Get the submitted Markdown of an entry, null if the entry has another text
      *
      * A single format applies to the whole request, also to notes that osTicket adds itself.
      */
@@ -150,7 +150,7 @@ final class ThreadEntryHandler
             return $text;
         }
 
-        return $this->getEntryFormat($entry) === 'html' ? null : $body;
+        return null;
     }
 
     private function isApiMessage(object $entry): bool

@@ -355,6 +355,25 @@ class PluginBootstrapTest extends TestCase
         $this->assertSame('<p><strong>a</strong></p>', $body);
     }
 
+    /**
+     * An agent can switch the dialog to HTML
+     */
+    public function testDialogSwitchedToHtmlIsSavedAsHtml(): void
+    {
+        FakeDatabase::$sources = [5 => 'old'];
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_SERVER['PATH_INFO'] = '/tickets/1/thread/5/edit';
+        $_POST = ['body' => '<p>**a**</p>', 'format' => ['body' => 'html']];
+
+        $this->plugin->bootstrap();
+        ob_end_clean();
+        $post = $_POST;
+        $_POST = [];
+
+        $this->assertSame(['body' => '<p>**a**</p>', 'format' => ['body' => 'html']], $post);
+        $this->assertSame([5 => 'old'], FakeDatabase::$sources);
+    }
+
     public function testEntryIsMigratedWhenItsDialogIsOpened(): void
     {
         self::keepUnmigratedEntry();
@@ -396,6 +415,47 @@ class PluginBootstrapTest extends TestCase
         $this->plugin->init();
 
         $this->assertSame(TemporaryOsTicket::THREAD_CLASS, file_get_contents(INCLUDE_DIR . 'class.thread.php'));
+    }
+
+    /**
+     * The usual update: an earlier version has added the case, and many requests come at once
+     */
+    public function testRequestsDoNotWaitForTheMigrationIfTheCaseExists(): void
+    {
+        self::keepUnmigratedEntry();
+        (new \MarkdownSupport\Core\CorePatcher(INCLUDE_DIR))->patchFromFormattedText();
+
+        $this->plugin->init();
+
+        $this->assertSame([], preg_grep('/GET_LOCK\(.*, [1-9]\d*\)/', FakeDatabase::$log));
+    }
+
+    public function testMissingCaseIsAddedWithTheLock(): void
+    {
+        FakeDatabase::$markdownEntries = [3 => 'a'];
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+
+        $this->plugin->init();
+
+        $this->assertCount(1, preg_grep('/GET_LOCK\(.*, [1-9]\d*\)/', FakeDatabase::$log));
+        $this->assertSame(0, FakeDatabase::$heldLocks);
+        $this->assertStringContainsString("case 'markdown':", file_get_contents(INCLUDE_DIR . 'class.thread.php'));
+    }
+
+    /**
+     * Without the answer, entries can exist that need the case
+     */
+    public function testCronKeepsTheCaseIfItsQueryFails(): void
+    {
+        $this->plugin->init();
+        (new \MarkdownSupport\Core\CorePatcher(INCLUDE_DIR))->patchFromFormattedText();
+        FakeDatabase::$failPattern = '/^SELECT id FROM/';
+
+        self::captureLog(static function (): void {
+            Signal::send('cron', null, []);
+        });
+
+        $this->assertStringContainsString("case 'markdown':", file_get_contents(INCLUDE_DIR . 'class.thread.php'));
     }
 
     /**
@@ -443,7 +503,7 @@ class PluginBootstrapTest extends TestCase
 
         Signal::send('cron', null, []);
 
-        $this->assertSame([], FakeDatabase::$log);
+        $this->assertSame([], preg_grep('/thread_entry|markdown_source/', FakeDatabase::$log));
         $this->assertStringContainsString("case 'markdown':", file_get_contents(INCLUDE_DIR . 'class.thread.php'));
     }
 

@@ -22,7 +22,11 @@ final class DatabaseTest extends TestCase
     {
         global $__db;
 
-        self::assertNotFalse(db_connect((string) getenv('DB_HOST'), (string) getenv('DB_USER'), (string) getenv('DB_PASSWORD')));
+        // osTicket does not connect without a password
+        self::assertInstanceOf(
+            \mysqli::class,
+            db_connect((string) getenv('DB_HOST'), (string) getenv('DB_USER'), (string) getenv('DB_PASSWORD'))
+        );
         self::assertTrue($__db->select_db((string) getenv('DB_NAME')));
 
         $schema = (string) file_get_contents(INCLUDE_DIR . '../setup/inc/streams/core/install-mysql.sql');
@@ -104,8 +108,9 @@ final class DatabaseTest extends TestCase
         );
         self::assertSame('**a** `<b>`', $this->sources->find(101));
         self::assertSame(
-            [['value' => '1']],
-            self::select('SELECT value FROM support_config WHERE namespace = "plugin.markdown-support"')
+            [['key' => 'entries_migrated', 'value' => '1'], ['key' => 'migration_position', 'value' => '0']],
+            self::select('SELECT `key`, value FROM support_config'
+                . ' WHERE namespace = "plugin.markdown-support" ORDER BY `key`')
         );
         self::assertFalse($this->sources->hasUnmigratedEntries());
     }
@@ -139,7 +144,24 @@ final class DatabaseTest extends TestCase
             self::assertTrue($this->sources->setMigrated($isMigrated));
             self::assertTrue($this->sources->setMigrated($isMigrated));
             self::assertSame([['value' => (string) $value]], self::select('SELECT value FROM support_config'));
+            self::assertSame($isMigrated, $this->sources->isMigrated());
         }
+
+        // Changed by another request
+        self::query('UPDATE support_config SET value = "1"');
+        self::assertTrue($this->sources->isMigrated());
+    }
+
+    public function testNewEntriesInTheOldFormatAreFound(): void
+    {
+        self::assertFalse($this->sources->findNewUnmigratedEntries());
+        self::addEntry(5, 'a', 'html');
+        self::assertFalse($this->sources->findNewUnmigratedEntries());
+        self::addEntry(6, 'a', 'markdown');
+        self::assertTrue($this->sources->findNewUnmigratedEntries());
+
+        self::assertTrue($this->migrate());
+        self::assertFalse($this->sources->findNewUnmigratedEntries());
     }
 
     public function testNothingRemainsAfterDeletingThePlugin(): void

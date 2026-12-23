@@ -220,6 +220,29 @@ final class StoredHtmlTest extends TestCase
     }
 
     /**
+     * The entry stays as it was written then
+     *
+     * @testWith ["-"]
+     *           ["*"]
+     *           ["1."]
+     *           ["[a]: https://example.org"]
+     */
+    public function testMarkdownWithoutVisibleContentHasNoHtml(string $markdown): void
+    {
+        self::assertSame('', StoredHtml::fromMarkdown($markdown));
+    }
+
+    /**
+     * @testWith ["---"]
+     *           ["![](https://example.org/a.png)"]
+     *           ["0"]
+     */
+    public function testContentWithoutTextIsVisible(string $markdown): void
+    {
+        self::assertNotSame('', StoredHtml::fromMarkdown($markdown));
+    }
+
+    /**
      * osTicket cuts longer texts off, in the middle of a tag if necessary
      *
      * @testWith [65535, true]

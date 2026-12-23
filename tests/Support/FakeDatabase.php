@@ -27,8 +27,14 @@ final class FakeDatabase
     /** @var array<int, string>|null Table with the Markdown sources, null if it does not exist */
     public static ?array $sources = [];
 
+    /** Highest ID of all entries */
+    public static int $lastEntryId = 0;
+
     /** Whether another request migrates the entries */
     public static bool $locked = false;
+
+    /** Locks that are not released */
+    public static int $heldLocks = 0;
 
     /** @var callable|null Called when a request asks for the lock */
     public static $onLock = null;
@@ -51,7 +57,9 @@ final class FakeDatabase
         self::$markdownEntries = [];
         self::$sources = [];
         self::$locked = false;
+        self::$lastEntryId = 0;
         self::$onLock = null;
+        self::$heldLocks = 0;
         self::$log = [];
         self::$reported = [];
         self::$textEntries = [];
@@ -85,6 +93,7 @@ final class FakeDatabase
             return self::querySources($sql);
         }
         if (preg_match('/^SELECT (GET|RELEASE)_LOCK\(/', $sql, $match)) {
+            self::$heldLocks += ($match[1] === 'GET' ? (self::$locked ? 0 : 1) : -1);
             if (self::$onLock !== null) {
                 (self::$onLock)();
             }
@@ -92,6 +101,20 @@ final class FakeDatabase
         }
         if ($sql === 'SELECT id FROM ost_thread_entry WHERE format = "markdown" LIMIT 1') {
             return self::findMarkdownEntries(0, 1);
+        }
+        if (
+            preg_match('/^SELECT value FROM ost_config WHERE namespace = "([^"]+)" AND `key` = "(\w+)"$/', $sql, $match)
+        ) {
+            $value = \Config::$values[$match[1]][$match[2]] ?? null;
+            return new \ArrayIterator($value === null ? [] : [['value' => (string) $value]]);
+        }
+        if ($sql === 'SELECT MAX(id) AS id FROM ost_thread_entry') {
+            return new \ArrayIterator([['id' => (string) self::$lastEntryId]]);
+        }
+        if (
+            preg_match('/^SELECT id FROM ost_thread_entry WHERE format = "markdown" AND id > "(\d+)" LIMIT 1$/', $sql, $match)
+        ) {
+            return self::findMarkdownEntries((int) $match[1], 1);
         }
         if (
             preg_match('/^SELECT id(, body)? FROM ost_thread_entry'
@@ -102,7 +125,7 @@ final class FakeDatabase
             return new \ArrayIterator($body === null ? [] : [['id' => (string) $id, 'body' => $body]]);
         }
         if (
-            preg_match('/^INSERT INTO ost_config \(namespace, `key`, value\) VALUES \("([^"]+)", "(\w+)", "(\d)"\)'
+            preg_match('/^INSERT INTO ost_config \(namespace, `key`, value\) VALUES \("([^"]+)", "(\w+)", "(\d+)"\)'
             . ' ON DUPLICATE KEY UPDATE value = VALUES\(value\)$/', $sql, $match)
         ) {
             \Config::$values[$match[1]][$match[2]] = $match[3];

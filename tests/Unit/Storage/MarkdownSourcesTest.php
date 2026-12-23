@@ -104,11 +104,34 @@ final class MarkdownSourcesTest extends TestCase
             $this->sources->save(3, 'a');
             $this->sources->find(3);
             $this->sources->removeOrphans();
+            FakeDatabase::$fail = true;
+            self::assertFalse($this->sources->setMigrated(true));
+            self::assertFalse($this->sources->isMigrated());
+            self::assertNull($this->sources->findNewUnmigratedEntries());
         } finally {
             ini_set('error_log', (string) $log);
         }
 
         self::assertSame([], FakeDatabase::$reported);
+    }
+
+    /**
+     * osTicket has no index on the format, and cron runs every few minutes
+     */
+    public function testEachEntryIsCheckedOnlyOnceAfterTheMigration(): void
+    {
+        FakeDatabase::$lastEntryId = 50;
+        self::assertFalse($this->sources->findNewUnmigratedEntries());
+        self::assertStringContainsString('id > "0"', implode("\n", FakeDatabase::$log));
+
+        FakeDatabase::$lastEntryId = 60;
+        FakeDatabase::$markdownEntries = [55 => 'a'];
+        FakeDatabase::$log = [];
+        self::assertTrue($this->sources->findNewUnmigratedEntries());
+        self::assertStringContainsString('id > "50"', implode("\n", FakeDatabase::$log));
+
+        // Found until it is migrated
+        self::assertTrue($this->sources->findNewUnmigratedEntries());
     }
 
     public function testTableHasOneRowPerEntryAndSpaceForLongSources(): void

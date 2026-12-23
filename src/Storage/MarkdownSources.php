@@ -16,6 +16,8 @@ final class MarkdownSources
 {
     private const CONFIG_NAMESPACE = 'plugin.markdown-support';
     private const MIGRATED = 'entries_migrated';
+    private const POSITION = 'migration_position';
+    private const CHECKED = 'last_checked_entry';
 
     /** @var string */
     private $table;
@@ -33,7 +35,7 @@ final class MarkdownSources
             . 'PRIMARY KEY (entry_id)'
             . ') DEFAULT CHARSET=utf8', false);
         if (!$created) {
-            self::log('Failed to create the table ' . $this->table);
+            self::logFailedQuery('Failed to create the table ' . $this->table);
         }
 
         return (bool) $created;
@@ -45,7 +47,7 @@ final class MarkdownSources
             . db_input((string) $entryId) . ', ' . db_input(self::removeUnsupported($source))
             . ') ON DUPLICATE KEY UPDATE source = VALUES(source)', false);
         if (!$saved) {
-            self::log('Failed to save the Markdown source of entry ' . $entryId);
+            self::logFailedQuery('Failed to save the Markdown source of entry ' . $entryId);
         }
 
         return (bool) $saved;
@@ -74,7 +76,7 @@ final class MarkdownSources
             . ' LEFT JOIN ' . THREAD_ENTRY_TABLE . ' e ON e.id = s.entry_id'
             . ' WHERE e.id IS NULL', false);
         if (!$removed) {
-            self::log('Failed to remove the sources of deleted entries');
+            self::logFailedQuery('Failed to remove the sources of deleted entries');
         }
     }
 
@@ -82,36 +84,90 @@ final class MarkdownSources
      * Whether no entry has the format "markdown" of earlier versions any more
      *
      * osTicket has no index on the format, so this is not looked up on each request.
-     * Always reads the current value: another request can change it.
      */
     public function isMigrated(): bool
     {
-        return (bool) (new \Config(self::CONFIG_NAMESPACE))->get(self::MIGRATED);
+        return $this->getState(self::MIGRATED) === 1;
+    }
+
+    public function setMigrated(bool $isMigrated): bool
+    {
+        return $this->setState(self::MIGRATED, $isMigrated ? 1 : 0);
+    }
+
+    /**
+     * ID of the entry after which the migration continues
+     */
+    public function getMigrationPosition(): int
+    {
+        return $this->getState(self::POSITION);
+    }
+
+    public function setMigrationPosition(int $entryId): void
+    {
+        $this->setState(self::POSITION, $entryId);
+    }
+
+    /**
+     * osTicket's Config keeps the first value of the request, but another request can change it
+     */
+    private function getState(string $key): int
+    {
+        $result = db_query('SELECT value FROM ' . CONFIG_TABLE
+            . ' WHERE namespace = ' . db_input(self::CONFIG_NAMESPACE) . ' AND `key` = ' . db_input($key), false);
+        $row = $result ? db_fetch_array($result) : null;
+
+        return (int) ($row['value'] ?? 0);
     }
 
     /**
      * osTicket's Config would report an error if two requests add the key at the same time
      */
-    public function setMigrated(bool $isMigrated): bool
+    private function setState(string $key, int $value): bool
     {
         $saved = db_query('INSERT INTO ' . CONFIG_TABLE . ' (namespace, `key`, value) VALUES ('
-            . db_input(self::CONFIG_NAMESPACE) . ', ' . db_input(self::MIGRATED) . ', '
-            . db_input($isMigrated ? '1' : '0')
+            . db_input(self::CONFIG_NAMESPACE) . ', ' . db_input($key) . ', ' . db_input((string) $value)
             . ') ON DUPLICATE KEY UPDATE value = VALUES(value)', false);
         if (!$saved) {
-            self::log('Failed to save the state of the migration');
+            self::logFailedQuery('Failed to save the state of the migration');
         }
 
         return (bool) $saved;
     }
 
     /**
-     * Whether an entry has the format "markdown", null if the query failed
+     * Like hasUnmigratedEntries(), but looks at each entry only once: for regular checks after
+     * the migration. The first one covers all entries, because a request that was running
+     * during the update can have changed one.
      */
-    public function hasUnmigratedEntries(): ?bool
+    public function findNewUnmigratedEntries(): ?bool
+    {
+        $result = db_query('SELECT MAX(id) AS id FROM ' . THREAD_ENTRY_TABLE, false);
+        $row = $result ? db_fetch_array($result) : null;
+        if (!$row) {
+            return null;
+        }
+
+        $hasEntries = $this->hasUnmigratedEntries(' AND id > ' . db_input((string) $this->getState(self::CHECKED)));
+        if ($hasEntries === false) {
+            $this->setState(self::CHECKED, (int) $row['id']);
+        }
+
+        return $hasEntries;
+    }
+
+    /**
+     * Whether an entry has the format "markdown", null if the query failed
+     *
+     * @param string $condition SQL that follows the condition for the format
+     */
+    public function hasUnmigratedEntries(string $condition = ''): ?bool
     {
         $result = db_query('SELECT id FROM ' . THREAD_ENTRY_TABLE
-            . ' WHERE format = ' . db_input('markdown') . ' LIMIT 1', false);
+            . ' WHERE format = ' . db_input('markdown') . $condition . ' LIMIT 1', false);
+        if (!$result) {
+            self::logFailedQuery('Failed to look for entries that are not migrated yet');
+        }
 
         return $result ? (bool) db_fetch_array($result) : null;
     }
@@ -162,7 +218,7 @@ final class MarkdownSources
     public function drop(): void
     {
         if (!db_query('DROP TABLE IF EXISTS ' . $this->table, false)) {
-            self::log('Failed to delete the table ' . $this->table);
+            self::logFailedQuery('Failed to delete the table ' . $this->table);
         }
         (new \Config(self::CONFIG_NAMESPACE))->destroy();
     }
@@ -178,8 +234,11 @@ final class MarkdownSources
         return preg_replace('/[\x{10000}-\x{10FFFF}]/u', '', $text) ?? $text;
     }
 
-    private static function log(string $message): void
+    /**
+     * Log a query that was sent without osTicket's own error report
+     */
+    public static function logFailedQuery(string $message): void
     {
-        error_log('[Markdown-Support] ' . $message);
+        error_log('[Markdown-Support] ' . $message . ': ' . db_error());
     }
 }

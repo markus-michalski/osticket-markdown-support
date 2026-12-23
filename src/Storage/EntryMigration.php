@@ -14,7 +14,7 @@ final class EntryMigration
 {
     private const BATCH_SIZE = 100;
 
-    /** One entry must not block the others, but the database can also be the reason */
+    /** After so many failures in a row, the reason is probably the database and not the entry */
     private const MAX_FAILURES = 10;
 
     /**
@@ -72,10 +72,14 @@ final class EntryMigration
         return (bool) $this->findEntries(' AND id = ' . db_input((string) $entryId));
     }
 
+    /**
+     * Continues after the last entry of the previous request, so that entries that cannot be
+     * saved do not block the others. They are tried again after the last entry.
+     */
     private function migrateAll(): bool
     {
         $start = microtime(true);
-        $lastId = 0;
+        $lastId = $this->sources->getMigrationPosition();
         $failures = 0;
         do {
             $entries = $this->findEntries(' AND id > ' . db_input((string) $lastId)
@@ -86,16 +90,17 @@ final class EntryMigration
 
             foreach ($entries as $id => $source) {
                 $lastId = $id;
-                if (!$this->migrateEntry($id, $source) && ++$failures >= self::MAX_FAILURES) {
-                    return false;
-                }
-                if (microtime(true) - $start >= $this->maxSeconds) {
+                $failures = $this->migrateEntry($id, $source) ? 0 : $failures + 1;
+                if ($failures >= self::MAX_FAILURES || microtime(true) - $start >= $this->maxSeconds) {
+                    $this->sources->setMigrationPosition($lastId);
                     return false;
                 }
             }
         } while ($entries !== []);
 
-        return $failures === 0;
+        $this->sources->setMigrationPosition(0);
+
+        return $this->sources->hasUnmigratedEntries() === false;
     }
 
     /**
@@ -125,7 +130,7 @@ final class EntryMigration
         $result = db_query('SELECT id, body FROM ' . THREAD_ENTRY_TABLE
             . ' WHERE format = ' . db_input('markdown') . $condition, false);
         if (!$result) {
-            error_log('[Markdown-Support] Failed to read the entries that are not migrated yet');
+            MarkdownSources::logFailedQuery('Failed to read the entries that are not migrated yet');
             return null;
         }
 

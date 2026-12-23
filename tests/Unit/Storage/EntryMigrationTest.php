@@ -76,7 +76,7 @@ final class EntryMigrationTest extends TestCase
         FakeDatabase::$log = [];
 
         self::assertTrue($this->migrate());
-        self::assertSame([], FakeDatabase::$log);
+        self::assertSame([], preg_grep('/thread_entry/', FakeDatabase::$log));
     }
 
     public function testOnlyOneRequestMigrates(): void
@@ -167,6 +167,68 @@ final class EntryMigrationTest extends TestCase
         });
 
         self::assertFalse($this->sources->isMigrated());
+        self::assertSame([], FakeDatabase::$reported);
+        self::assertSame(0, FakeDatabase::$heldLocks);
+    }
+
+    /**
+     * More than the migration tries in one request
+     */
+    public function testManyEntriesThatCannotBeSavedDoNotBlockTheOthers(): void
+    {
+        FakeDatabase::$markdownEntries = array_fill(1, 30, 'a');
+        FakeDatabase::$failPattern = '/^UPDATE.* WHERE id = "(1?\d|2[0-4])"$/s';
+
+        self::captureLog(function (): void {
+            for ($i = 0; $i < 3; $i++) {
+                self::assertFalse($this->migrate());
+            }
+        });
+        self::assertSame(range(1, 24), array_keys(FakeDatabase::$markdownEntries));
+
+        // They are tried again
+        FakeDatabase::$failPattern = '';
+        self::assertTrue($this->migrate());
+    }
+
+    public function testSingleFailuresDoNotStopTheRequest(): void
+    {
+        FakeDatabase::$markdownEntries = array_fill(1, 40, 'a');
+        FakeDatabase::$failPattern = '/^UPDATE.* WHERE id = "\d*[02468]"$/s';
+
+        self::captureLog(function (): void {
+            self::assertFalse($this->migrate());
+        });
+
+        self::assertCount(20, FakeDatabase::$markdownEntries);
+    }
+
+    public function testNothingIsReadIfAnotherRequestHasJustFinished(): void
+    {
+        FakeDatabase::$markdownEntries = [1 => 'a'];
+        FakeDatabase::$onLock = function (): void {
+            $this->sources->setMigrated(true);
+        };
+
+        self::assertTrue($this->migrate());
+
+        self::assertSame([], preg_grep('/body/', FakeDatabase::$log));
+    }
+
+    /**
+     * osTicket does not log it, because it would also send an email for each query
+     */
+    public function testReasonOfAFailedQueryIsLogged(): void
+    {
+        FakeDatabase::$markdownEntries = [1 => 'a'];
+        foreach (['CREATE', 'INSERT INTO ost_markdown', 'SELECT id, body', 'UPDATE'] as $query) {
+            FakeDatabase::$failPattern = '/^' . $query . '/';
+            $log = self::captureLog(function (): void {
+                $this->migrate();
+            });
+
+            self::assertStringContainsString(': Reason of the database', $log, $query);
+        }
     }
 
     public function testEntryThatCannotBeSavedDoesNotBlockTheOthers(): void
@@ -204,7 +266,7 @@ final class EntryMigrationTest extends TestCase
     public function testBrokenDatabaseIsNotTriedForEachEntry(): void
     {
         FakeDatabase::$markdownEntries = array_fill(1, 50, 'a');
-        FakeDatabase::$failPattern = '/^INSERT/';
+        FakeDatabase::$failPattern = '/^INSERT INTO ost_markdown/';
 
         $log = self::captureLog(function (): void {
             self::assertFalse($this->migrate());

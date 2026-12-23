@@ -63,11 +63,10 @@ final class EntryStorage
             . ' SET ' . implode(', ', $assignments)
             . ' WHERE id = ' . db_input((string) $entryId), false);
         if (!$updated) {
-            error_log(sprintf(
-                '[Markdown-Support] Failed to update %s of entry %d: %s',
+            MarkdownSources::logFailedQuery(sprintf(
+                'Failed to update %s of entry %d',
                 implode(' and ', array_keys($columns)),
-                $entryId,
-                function_exists('db_error') ? db_error() : 'unknown'
+                $entryId
             ));
         }
 

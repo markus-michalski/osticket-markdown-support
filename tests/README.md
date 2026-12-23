@@ -40,10 +40,10 @@ Der XSS-Schutz hat zwei Schichten: Parsedown im SafeMode und `Format::safe_html(
 
 ## Tests mit echtem osTicket
 
-`composer test:osticket` prüft das gespeicherte HTML mit dem HTML-Filter von osTicket und führt die SQL-Abfragen auf einer echten Datenbank aus. Nötig sind der osTicket-Quellcode und eine **leere** MySQL- oder MariaDB-Datenbank: Die Tests löschen die Tabellen `support_config`, `support_thread_entry` und `support_markdown_source`.
+`composer test:osticket` prüft das gespeicherte HTML mit dem HTML-Filter von osTicket und führt die SQL-Abfragen auf einer echten Datenbank aus. Nötig sind der osTicket-Quellcode und eine **leere** MySQL- oder MariaDB-Datenbank: Die Tests löschen die Tabellen `support_config`, `support_thread_entry` und `support_markdown_source`. Ohne Passwort verbindet sich osTicket nicht.
 
 ```bash
-OSTICKET_DIR=/pfad/zu/osticket DB_HOST=127.0.0.1 DB_USER=root DB_PASSWORD= DB_NAME=osticket_test composer test:osticket
+OSTICKET_DIR=/pfad/zu/osticket DB_HOST=127.0.0.1 DB_USER=root DB_PASSWORD=geheim DB_NAME=osticket_test composer test:osticket
 ```
 
 ## JavaScript-Tests
