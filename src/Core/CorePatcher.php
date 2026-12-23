@@ -155,6 +155,12 @@ final class CorePatcher
             $original = str_replace($patch['replace'], $patch['search'], $original);
         }
 
+        // Another request can be writing the file at the moment. If the case remains, cron removes it.
+        if ($original !== $content && !$this->isValidPhp($original)) {
+            $this->log('Error: class.thread.php is incomplete');
+            return false;
+        }
+
         if ($original !== $content && !AtomicFile::write($threadFile, $original)) {
             $this->log('Error: Failed to remove the patch from class.thread.php');
             return false;

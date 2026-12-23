@@ -126,6 +126,9 @@ final class MarkdownSourcesTest extends TestCase
         self::assertFalse($this->sources->isCheckDue());
 
         $time = &\Config::$values['plugin.markdown-support']['last_check'];
+        $time = (string) (time() - 3500);
+        self::assertFalse($this->sources->isCheckDue());
+
         $time = (string) (time() - 3601);
         self::assertTrue($this->sources->isCheckDue());
 

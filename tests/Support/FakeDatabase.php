@@ -33,8 +33,8 @@ final class FakeDatabase
     /** Locks that are not released */
     public static int $heldLocks = 0;
 
-    /** @var callable|null Called with each query, for changes by another request */
-    public static $afterQuery = null;
+    /** @var callable|null Called before each query, for changes by another request */
+    public static $beforeQuery = null;
 
     /** @var callable|null Called when a request asks for the lock */
     public static $onLock = null;
@@ -58,7 +58,7 @@ final class FakeDatabase
         self::$sources = [];
         self::$locked = false;
         self::$onLock = null;
-        self::$afterQuery = null;
+        self::$beforeQuery = null;
         self::$heldLocks = 0;
         self::$log = [];
         self::$reported = [];
@@ -71,10 +71,10 @@ final class FakeDatabase
      */
     public static function query(string $sql, bool $logError = true)
     {
-        $result = self::execute($sql);
-        if (self::$afterQuery !== null) {
-            (self::$afterQuery)($sql);
+        if (self::$beforeQuery !== null) {
+            (self::$beforeQuery)();
         }
+        $result = self::execute($sql);
         if ($result === false && $logError) {
             self::$reported[] = $sql;
         }

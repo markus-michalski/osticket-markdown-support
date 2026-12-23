@@ -93,6 +93,29 @@ final class CorePatcherTest extends TestCase
         self::assertSame("<?php\n// different\n", file_get_contents($this->osTicket->threadFile));
     }
 
+    /**
+     * Another request can be writing the file at the same time. Saving the part that was
+     * read would stop osTicket on each page.
+     */
+    public function testIncompleteFileIsNotSavedWithoutThePatch(): void
+    {
+        $this->patcher->patchFromFormattedText();
+        $file = $this->osTicket->include . '/class.thread.php';
+        $content = (string) file_get_contents($file);
+        $end = strpos($content, "case 'markdown':") + 100;
+        self::assertLessThan(strlen($content), $end);
+        file_put_contents($file, substr($content, 0, $end));
+
+        $log = ini_set('error_log', '/dev/null');
+        try {
+            self::assertFalse($this->patcher->removePatch());
+        } finally {
+            ini_set('error_log', (string) $log);
+        }
+
+        self::assertSame(substr($content, 0, $end), file_get_contents($file));
+    }
+
     public function testProtectedThreadClassStaysUnchanged(): void
     {
         if (posix_getuid() === 0) {

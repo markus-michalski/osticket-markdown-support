@@ -408,13 +408,18 @@ class PluginBootstrapTest extends TestCase
     {
         FakeDatabase::$markdownEntries = [99 => 'old'];
         $_SERVER['REQUEST_METHOD'] = 'POST';
-        FakeDatabase::$afterQuery = static function (string $sql): void {
-            if (strpos($sql, 'SELECT id FROM') === 0) {
+        // Not before the case is in the file: checking first and adding it then would be too early
+        $wasPatched = false;
+        FakeDatabase::$beforeQuery = static function () use (&$wasPatched): void {
+            if ((new \MarkdownSupport\Core\CorePatcher(INCLUDE_DIR))->isPatched()) {
+                $wasPatched = true;
                 \Config::$values['plugin.markdown-support']['entries_migrated'] = '1';
             }
         };
 
         $this->plugin->init();
+
+        $this->assertTrue($wasPatched);
 
         $this->assertSame(TemporaryOsTicket::THREAD_CLASS, file_get_contents(INCLUDE_DIR . 'class.thread.php'));
     }
@@ -579,8 +584,10 @@ class PluginBootstrapTest extends TestCase
     public function testSourcesOfDeletedEntriesAreRemovedByCron(): void
     {
         $this->plugin->init();
+        Signal::send('cron', null, []);
         FakeDatabase::$log = [];
 
+        // Not only when the entries are checked
         Signal::send('cron', null, []);
 
         $this->assertCount(1, preg_grep('/^DELETE s FROM ost_markdown_source/', FakeDatabase::$log));
