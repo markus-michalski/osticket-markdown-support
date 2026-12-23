@@ -37,24 +37,14 @@ final class MarkdownPostProcessor
     /** @var bool Whether pre-processing was applied */
     private bool $processed = false;
 
-    /** @var array<string, string> Name in the request per field that may contain Markdown */
-    private array $fieldNames = ['response' => 'response', 'note' => 'note', 'message' => 'message'];
-
-    /** @var callable(): ?string */
-    private $getMessageFieldName;
-
     /** @var callable(): bool */
     private $isRichTextEnabled;
 
     /**
-     * @param callable(): ?string|null $getMessageFieldName Name of the message field in web forms
      * @param callable(): bool|null $isRichTextEnabled Whether osTicket expects HTML
      */
-    public function __construct(?callable $getMessageFieldName = null, ?callable $isRichTextEnabled = null)
+    public function __construct(?callable $isRichTextEnabled = null)
     {
-        $this->getMessageFieldName = $getMessageFieldName ?? static function (): ?string {
-            return null;
-        };
         $this->isRichTextEnabled = $isRichTextEnabled ?? static function (): bool {
             return true;
         };
@@ -75,15 +65,9 @@ final class MarkdownPostProcessor
             return;
         }
 
-        if (SubmittedFormats::haveOtherFields()) {
-            $name = ($this->getMessageFieldName)();
-            if ($name !== null && SubmittedFormats::useForMessage($name)) {
-                $this->fieldNames['message'] = $name;
-            }
-        }
-
         // A single format applies to all fields and changes with the first one
-        $fields = array_filter(array_keys($this->fieldNames), static function (string $field): bool {
+        $names = array_merge(['response', 'note', 'message'], SubmittedFormats::getFieldsWithoutEntryType());
+        $fields = array_filter($names, static function (string $field): bool {
             return SubmittedFormats::ofField($field) === 'markdown';
         });
 
@@ -110,12 +94,11 @@ final class MarkdownPostProcessor
      */
     private function convertField(string $field): bool
     {
-        $name = $this->fieldNames[$field];
-        if (empty($_POST[$name]) || !is_string($_POST[$name])) {
+        if (empty($_POST[$field]) || !is_string($_POST[$field])) {
             return false;
         }
 
-        $markdown = $_POST[$name];
+        $markdown = $_POST[$field];
         $this->originals[$field] = $markdown;
 
         // osTicket would show the tags in this case
@@ -130,7 +113,11 @@ final class MarkdownPostProcessor
             return false;
         }
 
-        $_POST[$name] = $html;
+        $_POST[$field] = $html;
+        // The status dialogs read the comment from here
+        if (($_REQUEST[$field] ?? null) === $markdown) {
+            $_REQUEST[$field] = $html;
+        }
         $this->converted[$field] = \Format::sanitize($html); // as saved by osTicket
         SubmittedFormats::set($field, 'html');
 
@@ -142,17 +129,19 @@ final class MarkdownPostProcessor
      *
      * Called from the threadentry.created signal handler. One request can create
      * several entries (reply, note, system notes), so an entry only counts when its
-     * type and its text belong to the submitted field. Other entries stay untouched.
+     * text belongs to the submitted field for its type or to a field whose name does
+     * not tell the type. Other entries stay untouched.
      */
     public function recordEntry(int $entryId, string $type, string $savedBody): void
     {
-        $field = SubmittedFormats::FIELD_BY_TYPE[$type] ?? null;
-        if ($field === null || !isset($this->converted[$field])) {
-            return;
-        }
+        $fields = array_diff(array_keys($this->converted), SubmittedFormats::FIELD_BY_TYPE);
+        array_unshift($fields, SubmittedFormats::FIELD_BY_TYPE[$type] ?? '');
 
-        if (TextFingerprint::matches($this->converted[$field], $savedBody)) {
-            $this->entries[$entryId] = $this->originals[$field];
+        foreach ($fields as $field) {
+            if (isset($this->converted[$field]) && TextFingerprint::matches($this->converted[$field], $savedBody)) {
+                $this->entries[$entryId] = $this->originals[$field];
+                return;
+            }
         }
     }
 

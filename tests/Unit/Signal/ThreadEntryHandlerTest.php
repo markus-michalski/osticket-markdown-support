@@ -154,14 +154,12 @@ final class ThreadEntryHandlerTest extends TestCase
     public function testMessageOfWebFormKeepsItsMarkdown(): void
     {
         $markdown = "# T\n\n- a\n- b\n\n> q";
-        $_POST = ['format' => ['a1b2' => 'markdown'], 'a1b2' => $markdown];
-        $processor = new MarkdownPostProcessor(static function (): string {
-            return 'a1b2';
-        });
+        $_POST = ['format' => ['a1b2c3d4e5f607' => 'markdown'], 'a1b2c3d4e5f607' => $markdown];
+        $processor = new MarkdownPostProcessor();
         $processor->preProcess();
 
         $this->process([
-            new FakeThreadEntry(1, 'M', $_POST['a1b2']),
+            new FakeThreadEntry(1, 'M', $_POST['a1b2c3d4e5f607']),
             new FakeThreadEntry(2, 'N', '<p>assigned</p>'),
         ], $processor);
 
@@ -172,7 +170,7 @@ final class ThreadEntryHandlerTest extends TestCase
     {
         $markdown = "# T\n\n**a** & <b>";
         $_POST = ['format' => ['response' => 'markdown'], 'response' => $markdown];
-        $processor = new MarkdownPostProcessor(null, static function (): bool {
+        $processor = new MarkdownPostProcessor(static function (): bool {
             return false;
         });
         $processor->preProcess();
@@ -215,6 +213,34 @@ final class ThreadEntryHandlerTest extends TestCase
     }
 
     /**
+     * For example a comment on a changed custom field, or the message of a new
+     * ticket with an internal note
+     */
+    public function testFieldsWithoutEntryTypeAreFoundByTheirText(): void
+    {
+        $_POST = [
+            'format' => ['1234567890abcd' => 'markdown', '1234567890abcdef' => 'markdown', 'note' => 'markdown'],
+            '1234567890abcd' => "# Field\n\n- a",
+            '1234567890abcdef' => "# Comment\n\n- a",
+            'note' => '**secret**',
+        ];
+        $processor = new MarkdownPostProcessor();
+        $processor->preProcess();
+
+        $this->process([
+            new FakeThreadEntry(1, 'M', $_POST['1234567890abcdef']),
+            new FakeThreadEntry(2, 'N', $_POST['1234567890abcd']),
+            new FakeThreadEntry(3, 'M', $_POST['note']),
+            new FakeThreadEntry(4, 'N', 'system note'),
+        ], $processor);
+
+        self::assertSame([
+            1 => ['body' => "# Comment\n\n- a", 'format' => 'markdown'],
+            2 => ['body' => "# Field\n\n- a", 'format' => 'markdown'],
+        ], FakeDatabase::$updates);
+    }
+
+    /**
      * @param array<string, string> $formats
      * @dataProvider entryFormatProvider
      */
@@ -236,8 +262,7 @@ final class ThreadEntryHandlerTest extends TestCase
             'own field' => [['response' => 'text', 'note' => 'markdown'], 'R', 'text'],
             'format of another entry type' => [['note' => 'markdown'], 'M', null],
             'only editor in the form, edited entry' => [['body' => 'markdown'], 'R', 'markdown'],
-            'only editor in the form, status comments' => [['comments' => 'markdown'], 'N', 'markdown'],
-            'several other fields' => [['comments' => 'markdown', 'title' => 'text'], 'N', null],
+            'other field' => [['comments' => 'markdown'], 'N', null],
         ];
     }
 
@@ -270,6 +295,10 @@ final class ThreadEntryHandlerTest extends TestCase
             'other field has a format' => [
                 ['format' => ['note' => 'html'], 'response' => $markdown, 'note' => $markdown],
                 [1 => ['format' => 'markdown']],
+            ],
+            'only another field contains Markdown' => [
+                ['format' => ['response' => 'html'], 'response' => $markdown, 'note' => 'note'],
+                [],
             ],
             'no Markdown in the field without a format' => [
                 ['format' => ['note' => 'html'], 'response' => 'a', 'note' => $markdown],

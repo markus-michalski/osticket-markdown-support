@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setupDom } from './helpers.js';
 import { MarkdownEditor } from '../../js/src/core.js';
-import { registerPlugin, initializeEditor } from '../../js/src/bootstrap.js';
+import { autoInit, registerPlugin, initializeEditor } from '../../js/src/bootstrap.js';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -79,12 +79,12 @@ test('text and format are kept when osTicket renders the message field again', (
     assert.equal($('textarea').val(), markdown);
 });
 
-function upload(respond) {
-    const { $, window } = setup(`<form><input name="__CSRFToken__" value="t">${message('data-draft-namespace="ticket.client"')}</form>`);
+function upload(respond, inputs = '<input name="__CSRFToken__" value="t">') {
+    const { $, window } = setup(`<form>${inputs}${message('data-draft-namespace="ticket.client"')}</form>`);
     globalThis.FormData = window.FormData;
     const requests = [];
     $.ajax = (options) => { requests.push(options); respond?.(options); };
-    const editor = new MarkdownEditor($('textarea'));
+    const editor = start($);
     const event = $.Event('drop', {
         originalEvent: { preventDefault() {}, stopPropagation() {}, dataTransfer: { files: ['a', 'b'].map(name => new window.File(['x'], `${name}.png`, { type: 'image/png' })) } }
     });
@@ -111,4 +111,118 @@ test('a failed upload does not block the next one', async () => {
     const { requests } = upload((options) => options.error({ responseText: '' }));
     await wait(10);
     assert.equal(requests.length, 2);
+});
+
+test('an existing draft field is used', async () => {
+    const { $, requests } = upload(undefined, '<input name="__CSRFToken__" value="t"><input name="draft_id" value="">');
+    await wait(10);
+    requests[0].success({ 'a.png': { id: 1, draft_id: 5, url: 'file.php?key=1' } });
+    assert.deepEqual($('input[name="draft_id"]').get().map(input => input.value), ['5']);
+});
+
+test('an upload without a security token shows an error', () => {
+    const { $, editor, requests } = upload(undefined, '');
+    assert.equal(requests.length, 0);
+    assert.equal(editor.textarea.val().trim(), '');
+    assert.match($('.markdown-upload-error').first().text(), /Security token not found/);
+});
+
+const field = message('data-draft-namespace="ticket.client"');
+
+test('an upload continues in the editor for another help topic', async () => {
+    const { $, editor, requests } = upload();
+    await wait(10);
+    requests[0].success({ 'a.png': { id: 1, draft_id: 5, url: 'file.php?key=1' } });
+    await wait(10);
+
+    editor.container.replaceWith(field);
+    const next = start($);
+    assert.equal(next.container.find('.markdown-upload-indicator').length, 1);
+    requests[1].success({ 'b.png': { id: 2, draft_id: 5, url: 'file.php?key=2' } });
+
+    assert.match(next.textarea.val(), /!\[a\]\(file\.php\?key=1\)\s+!\[b\]\(file\.php\?key=2\)/);
+    assert.equal($('.markdown-upload-indicator').length, 0);
+    assert.equal($('input[name="draft_id"]').val(), '5');
+    assert.equal(next.uploadUrl, 'ajax.php/draft/5/attach');
+});
+
+test('an upload that ends before the new editor starts keeps its draft', async () => {
+    const { $, editor, requests } = upload();
+    await wait(10);
+    editor.container.replaceWith(field);
+    requests[0].success({ 'a.png': { id: 1, draft_id: 5, url: 'file.php?key=1' } });
+    const next = start($);
+
+    assert.match(next.textarea.val(), /!\[a\]\(file\.php\?key=1\)/);
+    assert.equal($('input[name="draft_id"]').val(), '5');
+});
+
+test('HTML format and an emptied text are kept, too', () => {
+    const { $ } = setup(`<form><div id="dynamic-form">${field}</div></form>`);
+    const editor = start($);
+    editor.currentFormat = 'html';
+    $('#dynamic-form').html(field);
+    assert.equal(start($).currentFormat, 'html');
+
+    const other = setup(`<form><div id="dynamic-form">${field}</div></form>`);
+    start(other.$).textarea.val('');
+    other.$('#dynamic-form').html(field);
+    other.$('textarea').val('old text');
+    assert.equal(start(other.$).textarea.val(), '');
+});
+
+test('a text never moves to the form of another ticket', () => {
+    const fields = [
+        '<textarea name="response"></textarea>',
+        '<textarea name="note"></textarea>',
+        message('data-draft-namespace="ticket.staff"')
+    ];
+    for (const html of fields) {
+        for (const text of ['secret for customer 1', '']) {
+            const { $ } = setup(`<div id="pjax-container"><form>${html}</form></div>`);
+            start($).textarea.val(text);
+            $('#pjax-container').html(`<form>${html}</form>`);
+            $('textarea').val('draft of ticket 2');
+            assert.equal(start($).textarea.val(), 'draft of ticket 2');
+        }
+    }
+});
+
+test('replies and notes are not restored within one form', () => {
+    const { $ } = setup('<form><div id="content"><textarea name="response"></textarea></div></form>');
+    start($).textarea.val('sent reply');
+    $('#content').html('<textarea name="response"></textarea>');
+    assert.equal(start($).textarea.val(), '');
+});
+
+test('two fields with the same name in one page do not share their text', () => {
+    const { $ } = setup(`<form>${field}</form><form>${field}</form>`);
+    const [first, second] = $('textarea').get();
+    initializeEditor($(first));
+    $(first).val('first');
+    initializeEditor($(second));
+    assert.equal($(second).val(), '');
+});
+
+test('compact editors with existing HTML content send the format HTML', () => {
+    const { $ } = setup('<form><textarea name="body" class="richtext"><p>a</p></textarea><textarea name="comments" class="richtext"></textarea></form>');
+    start($);
+    assert.equal($('input[name="format[body]"]').val(), 'html');
+    assert.equal($('input[name="format[comments]"]').val(), 'markdown');
+});
+
+test('editors start on their own and again after a help topic change', async () => {
+    const other = '<textarea name="c3d4" class="richtext"></textarea>';
+    const { $, window } = setup(`<form><div id="dynamic-form">${field}${other}</div></form>`, { compactEditors: false });
+    globalThis.Node = window.Node;
+    $.expr.pseudos.visible = () => true;
+    autoInit();
+    await wait(2300);
+    assert.equal($('.markdown-editor-container').length, 1);
+    $('textarea[name=a1b2]').val('- a\n    - b');
+
+    $('#dynamic-form').html(field + other);
+    await wait(700);
+    assert.equal($('.markdown-editor-container').length, 1);
+    assert.equal($('textarea[name=a1b2]').val(), '- a\n    - b');
 });

@@ -15,8 +15,12 @@ final class AssetInjectorTest extends TestCase
 {
     private ConfigCache $configCache;
 
+    /** @var array<string, mixed> */
+    private array $originalServer;
+
     protected function setUp(): void
     {
+        $this->originalServer = $_SERVER;
         ConfigCache::resetInstance();
         $this->configCache = ConfigCache::getInstance();
         $this->configCache->populate([
@@ -29,6 +33,8 @@ final class AssetInjectorTest extends TestCase
 
     protected function tearDown(): void
     {
+        $_SERVER = $this->originalServer;
+        unset($GLOBALS['thisclient']);
         ConfigCache::resetInstance();
     }
 
@@ -180,12 +186,10 @@ final class AssetInjectorTest extends TestCase
      */
     public function it_is_active_on_pages_with_ticket_editors(string $script, bool $expected): void
     {
-        $original = $_SERVER;
         $_SERVER['SCRIPT_NAME'] = $script;
         $injector = new AssetInjector('/plugins/markdown-support', $this->configCache);
 
         $this->assertSame($expected, $injector->isEditorPage());
-        $_SERVER = $original;
     }
 
     /**
@@ -229,7 +233,6 @@ final class AssetInjectorTest extends TestCase
 
         $GLOBALS['thisclient'] = new \stdClass();
         $html = $injector->getAssetsHtml();
-        unset($GLOBALS['thisclient']);
 
         $this->assertStringContainsString('"previewApiUrl":"/ajax.php/markdown/preview"', $html);
     }

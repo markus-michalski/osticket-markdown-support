@@ -233,8 +233,14 @@ test('keyboard shortcuts work after switching from HTML to Markdown', async () =
     const { editor, window } = createEditor(renderParagraph, { defaultFormat: 'html' });
     editor.switchFormat('markdown');
     await waitFor(() => editor.currentFormat === 'markdown' && !editor.busy);
-    assert.equal(press(window, editor, 'b'), true);
-    assert.equal(editor.textarea.val(), '**bold text**');
+    globalThis.prompt = () => 'https://example.org';
+    for (const [key, expected] of [
+        ['b', '**bold text**'], ['i', '*italic text*'], ['k', '[Link Text](https://example.org)'], ['h', '# ']
+    ]) {
+        editor.textarea.val('');
+        assert.equal(press(window, editor, key), true);
+        assert.equal(editor.textarea.val(), expected);
+    }
 });
 
 test('keyboard shortcuts do nothing in HTML format', async () => {

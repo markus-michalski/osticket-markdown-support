@@ -31,12 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The short format names of the API Endpoints plugin (`md`, `plain` and `txt`) are recognized for API messages
 - Keyboard shortcuts work after switching from HTML to Markdown, and no longer act in HTML format
 - Editors in one form can use different formats: the format is sent per field as `format[<field name>]` and stored with the matching thread entry. A single `format` value, as in API requests, still applies to the whole request
-- Ticket messages and client replies keep their line breaks and structure in Markdown format, and their forms show the full editor with preview and image upload
+- Ticket messages, client replies, task descriptions and comments in dialogs keep their line breaks and structure in Markdown format. The forms for ticket messages and client replies show the full editor with image upload and, for signed-in users, a preview
+- An edited HTML entry is no longer saved as Markdown, which showed its HTML tags as text
 - Images that clients upload in the Markdown editor are kept when the ticket or reply is saved
 - Selecting another help topic keeps the Markdown text of a new ticket
 - With rich text disabled in osTicket, emails contain the Markdown text instead of HTML tags
 - All texts of the editor are translated into the user's language, so far some were always English and others always German; the German translation is complete
-- The German translation is also used with osTicket's language pack `de`; it was only found for the locale `de_DE`
+- The German translation is also used with osTicket's language pack `de`; it was only found for the locale `de_DE`. If PHP uses APCu, restart PHP or clear its cache after the update, because osTicket keeps translations there
 
 ### Security
 - Nothing yet

@@ -22,13 +22,14 @@ export function registerPlugin() {
     };
 }
 
+/** Message fields of web forms, which osTicket names with a hash */
+const messageSelector = 'textarea[data-draft-namespace="ticket.client"], textarea[data-draft-namespace="ticket.staff"]';
+
 const primarySelectors = [
     'textarea[name="response"]',
     'textarea[name="message"]',
     'textarea[name="note"]',
-    // Message fields of web forms, which osTicket names with a hash
-    'textarea[data-draft-namespace="ticket.client"]',
-    'textarea[data-draft-namespace="ticket.staff"]',
+    messageSelector,
     'textarea.markdown-enabled',
     'textarea[data-markdown="true"]'
 ];
@@ -42,18 +43,24 @@ function getSelectors() {
     return compactEditors === false ? primarySelectors : [...primarySelectors, ...secondarySelectors];
 }
 
-/** Last full editor per field name */
-const editors = new Map();
+/** Last editor of the message field per form */
+const messageEditors = new WeakMap();
 
 /**
  * osTicket renders the message field again when another help topic is selected.
  * It then contains the text without its line breaks.
+ *
+ * Only a field in the same form is the same text: agents change between tickets
+ * without a page load, and the fields of the next ticket have the same names.
+ *
+ * @returns {object|null} Editor of the replaced field
  */
-function getReplacedContent(name) {
-    const editor = editors.get(name);
-    if (!editor || editor.textarea[0].isConnected) return null;
+function getReplacedEditor($textarea) {
+    const editor = messageEditors.get($textarea[0].form);
+    if (!editor || !$textarea.is(messageSelector)) return null;
 
-    return { format: editor.currentFormat, text: editor.textarea.val() };
+    const [previous] = editor.textarea;
+    return !previous.isConnected && previous.name === $textarea[0].name ? editor : null;
 }
 
 /**
@@ -71,10 +78,11 @@ export function initializeEditor($textarea) {
         previewPosition: 'bottom',
         debounceDelay: 500,
         compact,
-        restore: compact || !name ? null : getReplacedContent(name)
+        replaces: getReplacedEditor($textarea)
     });
 
-    if (!compact && name) editors.set(name, $textarea.data('markdownEditor'));
+    const { form } = $textarea[0];
+    if (form && $textarea.is(messageSelector)) messageEditors.set(form, $textarea.data('markdownEditor'));
 }
 
 /**

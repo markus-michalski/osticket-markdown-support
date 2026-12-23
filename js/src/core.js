@@ -13,7 +13,7 @@ import {
     configLoaded, destroyRedactor, isConfigPending, redactorSynced,
     restoreRedactor, setRedactorEditable, setupRedactorProtection
 } from './redactor-bridge.js';
-import { setupImageUpload, teardownImageUploadHandlers, triggerImageFileDialog, showUploadError } from './image-upload.js';
+import { setupImageUpload, takeOverUploads, teardownImageUploadHandlers, triggerImageFileDialog, showUploadError } from './image-upload.js';
 import { setupCannedResponseHandler, htmlToMarkdown } from './canned-response.js';
 import {
     wrapSelection, insertHeading, insertLink, insertCodeBlock,
@@ -42,15 +42,15 @@ export class MarkdownEditor {
             shortcuts: true,
             autoInit: true,
             compact: false,
-            // Format and text of an earlier editor for the same field
-            restore: null
+            // Editor of the same field before osTicket rendered it again
+            replaces: null
         }, options);
 
         this.container = null;
         this.toolbar = null;
         this.previewPane = null;
         this.debounceTimer = null;
-        this.currentFormat = this.options.restore?.format || globalConfig.defaultFormat || 'markdown';
+        this.currentFormat = this.options.replaces?.currentFormat || globalConfig.defaultFormat || 'markdown';
         this.hasPreview = !this.options.compact && Boolean(globalConfig.previewApiUrl);
         this.containsHtml = this.currentFormat === 'html';
         this.formatSwitches = 0;
@@ -76,8 +76,8 @@ export class MarkdownEditor {
             // osTicket fills rich text fields with HTML, for example from drafts
             this.containsHtml = this.textarea.hasClass('richtext') && this.textarea.val().trim() !== '';
             this.destroyRedactor();
-            if (this.options.restore) {
-                this.textarea.val(this.options.restore.text);
+            if (this.options.replaces) {
+                this.textarea.val(this.options.replaces.textarea.val());
                 this.containsHtml = false;
             }
             if (this.containsHtml && isConfigPending()) {
@@ -95,6 +95,10 @@ export class MarkdownEditor {
 
         if (this.currentFormat !== 'html') {
             this.createContainer();
+        }
+
+        if (this.options.replaces) {
+            takeOverUploads(this, this.options.replaces);
         }
 
         if (this.options.showToolbar && this.currentFormat !== 'html') {
@@ -260,8 +264,7 @@ export class MarkdownEditor {
         if (this.container) this.container.attr('data-format', newFormat);
 
         if (this.formatField) {
-            this.formatField.val(newFormat);
-            debugLog('Updated format field to: ' + newFormat, 'DEBUG');
+            this.ensureFormatField();
         }
 
         this.textarea.removeClass('markdown-active markdown-textarea');

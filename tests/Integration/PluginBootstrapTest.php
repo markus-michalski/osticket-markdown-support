@@ -53,6 +53,10 @@ class PluginBootstrapTest extends TestCase
 
         Signal::clearHandlers();
         ConfigCache::resetInstance();
+        \Plugin::$translations = [];
+        \OsticketConfig::$richText = true;
+        $_POST = [];
+        unset($_SERVER['REQUEST_METHOD']);
 
         parent::tearDown();
     }
@@ -257,6 +261,41 @@ class PluginBootstrapTest extends TestCase
         Signal::send('threadentry.created', new FakeThreadEntry(3, 'M', '**a** &amp; b', 'text'));
 
         $this->assertSame([3 => ['format' => 'markdown', 'body' => '**a** & b']], FakeDatabase::$updates);
+    }
+
+    /**
+     * @testWith [true, "<p><strong>a</strong></p>"]
+     *           [false, "**a**"]
+     */
+    public function testSubmittedMarkdownIsConvertedIfOsTicketExpectsHtml(bool $richText, string $expected): void
+    {
+        \OsticketConfig::$richText = $richText;
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['format' => ['1234567890abcd' => 'markdown'], '1234567890abcd' => '**a**'];
+
+        $this->plugin->bootstrap();
+
+        $this->assertSame($expected, $_POST['1234567890abcd']);
+    }
+
+    public function testEditorAndConfigurationAreTranslated(): void
+    {
+        \Plugin::$translations = require __DIR__ . '/../../i18n/de/LC_MESSAGES/markdown-support.mo.php';
+        $this->plugin->bootstrap();
+
+        ob_start();
+        Signal::send('object.view', new Ticket(123, 'TEST-123'));
+        $output = ob_get_clean();
+        $errors = [];
+        $settings = ['auto_convert_to_markdown' => true, 'enabled' => false];
+        $saved = (new \MarkdownConfig())->pre_save($settings, $errors);
+
+        $this->assertStringContainsString('"Preview":"Vorschau"', $output);
+        $this->assertFalse($saved);
+        $this->assertSame(
+            \Plugin::$translations['Auto-convert requires Markdown Support to be enabled'],
+            $errors['auto_convert_to_markdown']
+        );
     }
 
     public function testTicketFormHandlerUsesTheSameThreshold(): void

@@ -91,6 +91,31 @@ export function setupImageUpload(editor) {
 }
 
 /**
+ * Continue the uploads and the draft of an editor whose field was replaced
+ *
+ * @param {object} editor - MarkdownEditor instance
+ * @param {object} previous - Replaced MarkdownEditor instance
+ */
+export function takeOverUploads(editor, previous) {
+    previous.successor = editor;
+    editor.uploads = previous.uploads;
+    editor.uploadCounter = previous.uploadCounter;
+    editor.uploadUrl = previous.uploadUrl;
+    editor.draftId = previous.draftId;
+    if (editor.draftId) submitDraft(editor);
+    if (editor.container && previous.container) {
+        editor.container.append(previous.container.find('.markdown-upload-indicator'));
+    }
+}
+
+/**
+ * Get the editor that shows the text now
+ */
+function getCurrentEditor(editor) {
+    return editor.successor ? getCurrentEditor(editor.successor) : editor;
+}
+
+/**
  * Remove image upload event handlers
  *
  * @param {object} editor - MarkdownEditor instance
@@ -157,7 +182,7 @@ function uploadImage(editor, file) {
     // The first upload creates the draft that all images of the text belong to
     editor.uploads = (editor.uploads || Promise.resolve()).then(() => new Promise((resolve) => {
         $.ajax({
-            url: editor.uploadUrl,
+            url: getCurrentEditor(editor).uploadUrl,
             type: 'POST',
             data: formData,
             processData: false,
@@ -165,11 +190,11 @@ function uploadImage(editor, file) {
             dataType: 'json',
             global: false,
             success: (response) => {
-                handleUploadSuccess(editor, response, placeholder, uploadId);
+                handleUploadSuccess(getCurrentEditor(editor), response, placeholder, uploadId);
                 resolve();
             },
             error: (xhr) => {
-                handleUploadError(editor, xhr, placeholder, uploadId);
+                handleUploadError(getCurrentEditor(editor), xhr, placeholder, uploadId);
                 resolve();
             }
         });
@@ -180,7 +205,7 @@ function uploadImage(editor, file) {
  * Submit the draft, without which osTicket removes the images of clients
  */
 function submitDraft(editor) {
-    const $form = editor.textarea.closest('form');
+    const $form = $(editor.textarea[0].form);
     editor.textarea.attr('data-draft-id', editor.draftId);
     if ($form.find('input[name="draft_id"]').length === 0) {
         $form.append($('<input>', { type: 'hidden', name: 'draft_id' }));

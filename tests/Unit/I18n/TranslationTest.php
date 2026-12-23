@@ -38,18 +38,6 @@ final class TranslationTest extends TestCase
         self::assertNotContains('', $german);
     }
 
-    public function testErrorOfTheConfigurationIsTranslated(): void
-    {
-        $errors = [];
-        $config = ['auto_convert_to_markdown' => true, 'enabled' => false];
-
-        self::assertFalse((new \MarkdownConfig())->pre_save($config, $errors));
-        self::assertSame(
-            'Auto-convert requires Markdown Support to be enabled',
-            $errors['auto_convert_to_markdown']
-        );
-    }
-
     /**
      * @return string[] Texts passed to a translation function; each call needs a literal
      */

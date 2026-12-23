@@ -273,47 +273,63 @@ final class MarkdownPostProcessorTest extends TestCase
     }
 
     /**
-     * osTicket names the message field in web forms with a hash
+     * osTicket names the message field in web forms with a hash, a digits-only one is an integer key
+     *
+     * @testWith ["12345678901234"]
+     *           ["1234567890abcd"]
+     *           ["1234567890abcdef"]
+     *           ["comments"]
      */
-    public function testMessageFieldWithHashedNameIsConverted(): void
+    public function testFieldsWithoutEntryTypeAreConverted(string $name): void
     {
         $_SERVER['REQUEST_METHOD'] = 'POST';
-        $_POST = ['format' => ['12345678901234' => 'markdown'], '12345678901234' => "# T\n\n- a\n- b"];
+        $_POST = ['format' => [$name => 'markdown'], $name => "# T\n\n- a\n- b"];
 
-        $processor = $this->createProcessor('12345678901234');
-        $processor->preProcess();
+        $this->processor->preProcess();
 
-        self::assertStringContainsString('<li>a</li>', $_POST['12345678901234']);
-        self::assertSame(['message' => 'html'], $_POST['format']);
-        self::assertSame("# T\n\n- a\n- b", $processor->getOriginal('message'));
+        self::assertStringContainsString('<li>a</li>', $_POST[$name]);
+        self::assertSame("# T\n\n- a\n- b", $this->processor->getOriginal($name));
     }
 
-    public function testOtherFieldWithHashedNameIsNotConverted(): void
+    /**
+     * @testWith ["title"]
+     *           ["signature"]
+     *           ["1234567890abcde"]
+     *           ["1234567890abcg"]
+     */
+    public function testOtherFieldsAreNotConverted(string $name): void
     {
         $_SERVER['REQUEST_METHOD'] = 'POST';
-        $_POST = $post = ['format' => ['abc' => 'markdown'], 'abc' => '**a**'];
+        $_POST = $post = ['format' => [$name => 'markdown'], $name => '**a**'];
 
-        $this->createProcessor('def')->preProcess();
-        self::assertSame($post, $_POST);
+        $this->processor->preProcess();
 
-        $this->createProcessor(null)->preProcess();
         self::assertSame($post, $_POST);
     }
 
-    public function testFieldNameIsOnlyLookedUpWhenNeeded(): void
+    public function testRequestVariablesAreConvertedOnlyIfTheyAreTheSameText(): void
     {
         $_SERVER['REQUEST_METHOD'] = 'POST';
-        $lookups = 0;
-        $processor = new MarkdownPostProcessor(static function () use (&$lookups): ?string {
-            $lookups++;
-            return null;
-        });
+        $_POST = ['format' => ['comments' => 'markdown', 'note' => 'markdown'], 'comments' => '**a**', 'note' => '**b**'];
+        $_REQUEST = ['comments' => '**a**', 'note' => 'from the URL'];
 
-        foreach ([[], ['format' => 'markdown'], ['format' => ['note' => 'markdown']]] as $_POST) {
-            $processor->preProcess();
-        }
+        $this->processor->preProcess();
+        $request = $_REQUEST;
+        $_REQUEST = [];
 
-        self::assertSame(0, $lookups);
+        self::assertSame(['comments' => $_POST['comments'], 'note' => 'from the URL'], $request);
+        self::assertStringContainsString('<strong>a</strong>', $request['comments']);
+    }
+
+    public function testMarkdownWithoutVisibleTextIsNotConverted(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['format' => ['note' => 'markdown'], 'note' => '[a]: https://example.org'];
+
+        $this->processor->preProcess();
+
+        self::assertSame(['format' => [], 'note' => '[a]: https://example.org'], $_POST);
+        self::assertFalse($this->processor->wasProcessed());
     }
 
     /**
@@ -323,7 +339,7 @@ final class MarkdownPostProcessorTest extends TestCase
     {
         $_SERVER['REQUEST_METHOD'] = 'POST';
         $_POST = ['format' => ['response' => 'markdown'], 'response' => '**a** <b>'];
-        $processor = new MarkdownPostProcessor(null, static function (): bool {
+        $processor = new MarkdownPostProcessor(static function (): bool {
             return false;
         });
 
@@ -331,12 +347,5 @@ final class MarkdownPostProcessorTest extends TestCase
 
         self::assertSame(['format' => ['response' => 'text'], 'response' => '**a** <b>'], $_POST);
         self::assertSame('**a** <b>', $processor->getOriginal('response'));
-    }
-
-    private function createProcessor(?string $messageField): MarkdownPostProcessor
-    {
-        return new MarkdownPostProcessor(static function () use ($messageField): ?string {
-            return $messageField;
-        });
     }
 }

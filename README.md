@@ -13,7 +13,7 @@ Perfect for support teams who prefer Markdown's simplicity over HTML WYSIWYG edi
 - ✅ **Markdown Editor with Toolbar** - 10+ formatting buttons (Bold, Italic, Headings, Links, Code, Lists, Quotes)
 - ✅ **Live Preview** - Real-time rendering while typing
 - ✅ **Keyboard Shortcuts** - Ctrl+B (Bold), Ctrl+I (Italic), Ctrl+K (Link), Ctrl+H (Heading)
-- ✅ **Format Switcher** - Switch between Text, HTML, and Markdown formats
+- ✅ **Format Switcher** - Switch between Markdown and HTML
 - ✅ **Auto-Detection** - Automatically detects Markdown syntax in API-created tickets
 - ✅ **Mobile-Responsive** - Optimized for desktop and mobile devices
 - ✅ **Dark Mode Support** - Automatic theme detection
@@ -69,10 +69,9 @@ The plugin adds a Markdown case to `include/class.thread.php`, so the web server
 1. Click **"Configure"** next to "Markdown Support"
 2. Adjust settings:
    - ✅ **Enable Markdown Support** - Enable/disable Markdown globally
-   - 📝 **Default Format** - Set default format for new entries (Text/HTML/Markdown)
+   - 📝 **Default Format** - Set default format for new entries (HTML/Markdown)
    - 🔄 **Allow Format Switching** - Let users switch between formats
    - 🤖 **Auto-Convert Markdown Syntax** - Automatically detect Markdown patterns in API tickets
-   - 👁️ **Show Live Preview** - Enable/disable live preview pane
    - 🛠️ **Show Toolbar** - Show/hide formatting toolbar
 
 ## Configuration Options
@@ -81,9 +80,8 @@ The plugin adds a Markdown case to `include/class.thread.php`, so the web server
 |---------|-------------|---------|
 | Enable Markdown Support | Globally enable/disable Markdown formatting | ✅ On |
 | Default Thread Entry Format | Default format for new entries | Markdown |
-| Allow Format Switching | Users can switch between Text/HTML/Markdown | ✅ On |
+| Allow Format Switching | Users can switch between HTML and Markdown | ✅ On |
 | Auto-Convert Markdown Syntax | Automatically detect Markdown patterns | ❌ Off |
-| Show Live Preview | Display real-time preview pane | ✅ On |
 | Show Markdown Toolbar | Show formatting buttons | ✅ On |
 
 **Tip:** Enable "Auto-Convert Markdown Syntax" if you create tickets via API with Markdown content but no explicit format parameter.
@@ -130,15 +128,16 @@ The `.htaccess` file in the plugin directory allows access to the editor's CSS a
 2. Check that Apache evaluates it (`AllowOverride All`)
 3. With nginx, allow access to `css/markdown-editor.css` and `js/markdown-editor.js` in the plugin directory
 
-### Upgrading from 2.2.2 or earlier
+### Upgrading from 2.3.0 or earlier
 
 The plugin deletes files that it no longer uses. If the web server has no permission to do this, delete them manually:
 
 - `api/markdown-preview.php`
 - `include/plugins/markdown-support/markdown-preview.php`
+- `include/plugins/markdown-support/i18n/de_DE/`
 - `include/class.thread.php.markdown-backup`
 
-In `include/.htaccess`, remove only the two blocks that start with `# Allow static assets and API endpoints for plugins` and `# Allow PHP API endpoints in plugin directories`. Do not delete the file, because osTicket needs it.
+If `include/.htaccess` contains rules of version 2.2.2 or earlier, remove only the two blocks that start with `# Allow static assets and API endpoints for plugins` and `# Allow PHP API endpoints in plugin directories`. Do not delete the file, because osTicket needs it.
 
 ### Disabling or deleting the plugin
 

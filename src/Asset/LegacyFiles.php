@@ -7,10 +7,11 @@ namespace MarkdownSupport\Asset;
 use MarkdownSupport\File\AtomicFile;
 
 /**
- * Removes files and Apache rules that versions up to 2.2.2 have created
+ * Removes files and Apache rules of earlier versions
  *
  * The preview is part of osTicket's own ajax.php now, and the .htaccess file of
- * the plugin allows access to its stylesheet and script.
+ * the plugin allows access to its stylesheet and script. The German translation is
+ * in i18n/de, but osTicket would prefer the old file for the locale de_DE.
  */
 final class LegacyFiles
 {
@@ -36,6 +37,7 @@ final class LegacyFiles
             $this->osticketRoot . '/api/markdown-preview.php',
             $this->osticketRoot . '/include/class.thread.php.markdown-backup',
             $this->pluginDir . '/markdown-preview.php',
+            $this->pluginDir . '/i18n/de_DE/LC_MESSAGES/markdown-support.mo.php',
         ];
         foreach ($files as $file) {
             if (is_file($file) && !@unlink($file)) {

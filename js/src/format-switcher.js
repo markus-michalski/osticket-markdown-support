@@ -104,7 +104,8 @@ export function createFormatSwitcher(editor) {
 }
 
 /**
- * Add a hidden field with the format of this editor's content
+ * Add a hidden field with the format of this editor's content, which is HTML in
+ * compact editors for existing text, see convertContentToMarkdown()
  *
  * @param {object} editor - MarkdownEditor instance
  */
@@ -117,6 +118,7 @@ export function ensureFormatField(editor) {
         editor.formatField = $('<input>', { type: 'hidden', name: `format[${name}]` });
         editor.textarea.after(editor.formatField);
     }
-    editor.formatField.val(editor.currentFormat);
-    debugLog(`Set format of field ${name} to "${editor.currentFormat}"`, 'DEBUG');
+    const format = editor.options.compact && editor.containsHtml ? 'html' : editor.currentFormat;
+    editor.formatField.val(format);
+    debugLog(`Set format of field ${name} to "${format}"`, 'DEBUG');
 }

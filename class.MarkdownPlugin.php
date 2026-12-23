@@ -38,7 +38,6 @@ if (is_file(__DIR__ . '/vendor/autoload.php')) {
 
 use MarkdownSupport\Config\ConfigCache;
 use MarkdownSupport\Core\CorePatcher;
-use MarkdownSupport\Core\WebForms;
 use MarkdownSupport\Asset\AssetInjector;
 use MarkdownSupport\Asset\LegacyFiles;
 use MarkdownSupport\Signal\ThreadEntryHandler;
@@ -178,8 +177,10 @@ class MarkdownPlugin extends Plugin
             }
         );
         $this->postProcessor = new MarkdownPostProcessor(
-            [WebForms::class, 'getMessageFieldName'],
-            [WebForms::class, 'isRichTextEnabled']
+            // osTicket loads its own configuration after the plugins
+            static function (): bool {
+                return !class_exists('OsticketConfig') || (bool) (new \OsticketConfig())->isRichTextEnabled();
+            }
         );
         $this->threadEntryHandler = new ThreadEntryHandler(
             ConfigCache::getInstance(),
