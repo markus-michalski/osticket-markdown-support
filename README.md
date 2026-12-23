@@ -38,9 +38,13 @@ The repository does not contain the `vendor/` folder, so the plugin stays inacti
 
 ### Enable the plugin
 
-In the osTicket admin panel, go to **Manage → Plugins**, select **Markdown Support** and enable it.
+In the osTicket admin panel, go to **Manage → Plugins → Add New Plugin** and click **Install** next to **Markdown Support**. Then select the plugin in the list and choose **More → Enable**.
 
 The plugin adds a Markdown case to `include/class.thread.php`, so the web server needs write access to that file. Without it, the editor is not offered. The change is applied again after an osTicket update and removed when you delete the plugin.
+
+The browser needs access to `css/markdown-editor.css` and `js/markdown-editor.js` in the plugin folder. On Apache, the plugin's `.htaccess` file allows this if Apache evaluates it (`AllowOverride All`); on nginx, allow access to both files in the server configuration.
+
+If the PHP version or the libraries in `vendor/` do not match, the plugin stays inactive and gives the reason in the PHP error log and in its configuration form. If the message about Parsedown names the folder of another plugin, update that plugin.
 
 ## Upgrading from 2.3.0 or earlier
 

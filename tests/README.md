@@ -77,7 +77,7 @@ composer test:coverage-text
 
 ## CI
 
-GitHub Actions (`.github/workflows/ci.yml`) läuft bei Push und Pull Request auf `main`: `composer test:ci` mit PHP 8.2, 8.3 und 8.4, außerdem die JavaScript-Tests mit Node.js 22.
+GitHub Actions (`.github/workflows/ci.yml`) läuft bei Push und Pull Request auf `main`: `composer test:ci` mit PHP 8.2, 8.3 und 8.4, außerdem die JavaScript-Tests mit Node.js 22 und die Prüfung, ob `js/markdown-editor.js` aktuell ist. Weitere Jobs prüfen den Code-Stil (`composer cs`), die auf alten PHP-Versionen geladenen Dateien (`php -l` und `php tests/bin/check-old-php.php` mit PHP 7.4) und die Pflichtdateien des Pakets.
 
 ## Debugging
 

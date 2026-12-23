@@ -22,7 +22,7 @@ composer install
 - **Comments:** English
 - **Testing:** PHPUnit 10.5
 
-Some files are also loaded on older PHP versions and have to run with PHP 7.4: `plugin.php`, `config.php`, `class.MarkdownPlugin.php`, `markdown-body-fallback.php`, `src/Core/CorePatcher.php`, `src/File/AtomicFile.php` and the files in `i18n/de/`. CI checks this.
+Some files are also loaded on older PHP versions and have to run with PHP 7.4: `plugin.php`, `config.php`, `class.MarkdownPlugin.php`, `markdown-body-fallback.php`, `src/Core/CorePatcher.php`, `src/File/AtomicFile.php` and the files in `i18n/de/`. CI checks this with `php -l` and `php tests/bin/check-old-php.php` on PHP 7.4.
 
 ## Architecture
 
@@ -55,7 +55,7 @@ tests/                      # PHPUnit and JavaScript tests, see tests/README.md
 # Run all PHP tests
 composer test
 
-# Run all tests like the CI
+# Run all PHP tests like the CI
 composer test:ci
 
 # Run a specific test file
