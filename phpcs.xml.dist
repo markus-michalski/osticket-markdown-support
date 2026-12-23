@@ -1,0 +1,46 @@
+<?xml version="1.0"?>
+<ruleset name="osticket-markdown-support">
+    <description>PSR-12, with the exceptions an osTicket plugin needs</description>
+
+    <file>.</file>
+    <exclude-pattern type="relative">^vendor/</exclude-pattern>
+    <exclude-pattern type="relative">^node_modules/</exclude-pattern>
+    <exclude-pattern type="relative">^dist/</exclude-pattern>
+    <exclude-pattern type="relative">^coverage/</exclude-pattern>
+    <exclude-pattern type="relative">^\.claude/</exclude-pattern>
+
+    <arg name="extensions" value="php"/>
+    <arg name="colors"/>
+    <arg value="sp"/>
+    <!-- Warnings (long lines) are shown, only errors fail the run -->
+    <config name="ignore_warnings_on_exit" value="1"/>
+
+    <rule ref="PSR12"/>
+
+    <!-- osTicket has no autoloader: files load their dependencies next to the
+         class they declare -->
+    <rule ref="PSR1.Files.SideEffects">
+        <severity>0</severity>
+    </rule>
+
+    <!-- Global by design: osTicket looks these classes up by name -->
+    <rule ref="PSR1.Classes.ClassDeclaration.MissingNamespace">
+        <exclude-pattern>*/class.MarkdownPlugin.php</exclude-pattern>
+        <exclude-pattern>*/config.php</exclude-pattern>
+        <exclude-pattern>*/markdown-body.php</exclude-pattern>
+        <exclude-pattern>*/markdown-body-fallback.php</exclude-pattern>
+        <exclude-pattern>*/MarkdownDetector.php</exclude-pattern>
+        <exclude-pattern>*/tests/*</exclude-pattern>
+    </rule>
+
+    <!-- The stand-ins for osTicket classes are declared together in one file -->
+    <rule ref="PSR1.Classes.ClassDeclaration.MultipleClasses">
+        <exclude-pattern>*/tests/*</exclude-pattern>
+    </rule>
+
+    <!-- pre_save() is defined by osTicket, tests have descriptive names -->
+    <rule ref="PSR1.Methods.CamelCapsMethodName.NotCamelCaps">
+        <exclude-pattern>*/config.php</exclude-pattern>
+        <exclude-pattern>*/tests/*</exclude-pattern>
+    </rule>
+</ruleset>

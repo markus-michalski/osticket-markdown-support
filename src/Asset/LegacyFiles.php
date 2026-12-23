@@ -38,6 +38,9 @@ final class LegacyFiles
             $this->osticketRoot . '/include/class.thread.php.markdown-backup',
             $this->pluginDir . '/markdown-preview.php',
             $this->pluginDir . '/i18n/de_DE/LC_MESSAGES/markdown-support.mo.php',
+            $this->pluginDir . '/TicketFormatHandler.php',
+            $this->pluginDir . '/src/Format/FormatHandlerInterface.php',
+            $this->pluginDir . '/src/Format/MarkdownDetectorInterface.php',
         ];
         foreach ($files as $file) {
             if (is_file($file) && !@unlink($file)) {

@@ -8,12 +8,12 @@ import { $ } from './globals.js';
 import { debugLog } from './utils.js';
 import { createToolbar } from './toolbar.js';
 import { createPreview, removePreview, setupLivePreview, renderPreview, renderForHtmlEditor, togglePreview } from './preview.js';
-import { createFormatSwitcherStandalone, createFormatSwitcher, ensureFormatField } from './format-switcher.js';
+import { createFormatSwitcherStandalone, ensureFormatField } from './format-switcher.js';
 import {
     configLoaded, destroyRedactor, isConfigPending, redactorSynced,
     restoreRedactor, setRedactorEditable, setupRedactorProtection
 } from './redactor-bridge.js';
-import { setupImageUpload, takeOverUploads, teardownImageUploadHandlers, triggerImageFileDialog, showUploadError } from './image-upload.js';
+import { setupImageUpload, takeOverUploads, triggerImageFileDialog } from './image-upload.js';
 import { setupCannedResponseHandler, htmlToMarkdown } from './canned-response.js';
 import {
     wrapSelection, insertHeading, insertLink, insertCodeBlock,
@@ -171,7 +171,6 @@ export class MarkdownEditor {
 
     // Format switcher
     createFormatSwitcherStandalone() { createFormatSwitcherStandalone(this); }
-    createFormatSwitcher() { return createFormatSwitcher(this); }
     ensureFormatField() { ensureFormatField(this); }
 
     // Text actions
@@ -186,9 +185,7 @@ export class MarkdownEditor {
 
     // Image upload
     setupImageUpload() { setupImageUpload(this); }
-    _teardownImageUploadHandlers() { teardownImageUploadHandlers(this); }
     _triggerImageFileDialog() { triggerImageFileDialog(this); }
-    _showUploadError(msg) { showUploadError(this, msg); }
 
     // Canned response
     setupCannedResponseHandler() { setupCannedResponseHandler(this); }
@@ -355,24 +352,5 @@ export class MarkdownEditor {
 
         this.textarea.trigger('formatChanged', [oldFormat, newFormat]);
         debugLog(`Format switch complete: ${oldFormat} → ${newFormat}`, 'DEBUG');
-    }
-
-    // -- Cleanup --
-
-    destroy() {
-        if (this.redactorObserver) {
-            this.redactorObserver.disconnect();
-            this.redactorObserver = null;
-        }
-        if (this.toolbar) this.toolbar.remove();
-        this.removePreview();
-        this.textarea.unwrap();
-        this.textarea.unwrap();
-        this.textarea.removeClass('markdown-textarea markdown-active');
-        this.textarea.off('input keydown paste.markdownImageUpload');
-        if (this.container) {
-            this.container.off('dragover.markdownImageUpload dragleave.markdownImageUpload drop.markdownImageUpload');
-        }
-        debugLog('Editor destroyed', 'DEBUG');
     }
 }

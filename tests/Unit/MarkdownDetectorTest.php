@@ -41,7 +41,7 @@ class MarkdownDetectorTest extends TestCase
     {
         $text = "This is **bold text** in a sentence.";
 
-        
+
         $this->assertTrue($this->detector->hasMarkdownSyntax($text));
     }
 
@@ -66,7 +66,7 @@ class MarkdownDetectorTest extends TestCase
     {
         $text = "Example:\n```php\necho 'Hello';\n```";
 
-        
+
         $this->assertTrue($this->detector->hasMarkdownSyntax($text));
     }
 
@@ -90,7 +90,7 @@ class MarkdownDetectorTest extends TestCase
     {
         $text = "- Item 1\n- Item 2\n- Item 3";
 
-        
+
         $this->assertTrue($this->detector->hasMarkdownSyntax($text));
     }
 
@@ -102,7 +102,7 @@ class MarkdownDetectorTest extends TestCase
     {
         $text = "1. First\n2. Second\n3. Third";
 
-        
+
         $this->assertTrue($this->detector->hasMarkdownSyntax($text));
     }
 
@@ -114,7 +114,7 @@ class MarkdownDetectorTest extends TestCase
     {
         $text = "Check [this link](https://example.com) for more info.";
 
-        
+
         $this->assertTrue($this->detector->hasMarkdownSyntax($text));
     }
 
@@ -139,7 +139,7 @@ class MarkdownDetectorTest extends TestCase
     {
         $text = "This is just plain text without any special formatting.";
 
-        
+
         $this->assertFalse($this->detector->hasMarkdownSyntax($text));
     }
 
@@ -151,7 +151,7 @@ class MarkdownDetectorTest extends TestCase
     {
         $text = "Contact me at user@example.com for details.";
 
-        
+
         $this->assertFalse($this->detector->hasMarkdownSyntax($text));
     }
 
@@ -163,7 +163,7 @@ class MarkdownDetectorTest extends TestCase
     {
         $text = "The cost is 5*3 = 15 dollars.";
 
-        
+
         $this->assertFalse($this->detector->hasMarkdownSyntax($text));
     }
 
@@ -175,7 +175,7 @@ class MarkdownDetectorTest extends TestCase
     {
         $text = "";
 
-        
+
         $this->assertFalse($this->detector->hasMarkdownSyntax($text));
     }
 
@@ -187,7 +187,7 @@ class MarkdownDetectorTest extends TestCase
     {
         $text = "   \n\t  ";
 
-        
+
         $this->assertFalse($this->detector->hasMarkdownSyntax($text));
     }
 
@@ -199,7 +199,7 @@ class MarkdownDetectorTest extends TestCase
     {
         $text = "Hello,\n\nHere are the **important** steps:\n\n1. First step\n2. Second step\n\nThanks!";
 
-        
+
         $this->assertTrue($this->detector->hasMarkdownSyntax($text));
     }
 
@@ -371,7 +371,6 @@ class MarkdownDetectorTest extends TestCase
 
         try {
             $score = $this->detector->getConfidenceScore($text);
-            $features = $this->detector->analyzeFeatures($text);
             $messages = file_get_contents($log);
         } finally {
             ini_set('pcre.backtrack_limit', (string) $originalLimit);
@@ -380,7 +379,6 @@ class MarkdownDetectorTest extends TestCase
         }
 
         $this->assertSame(10, $score);
-        $this->assertSame(['bold'], array_keys($features));
         $this->assertStringContainsString('[Markdown-Support] Markdown pattern "broken" failed', $messages);
         $this->assertStringNotContainsString('aaa', $messages);
     }

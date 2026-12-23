@@ -12,62 +12,79 @@ namespace MarkdownSupport\Tests\Mocks;
 /**
  * Mock Plugin base class
  */
-class Plugin {
+class Plugin
+{
     /** @var array<string, string> */
     public static $translations = [];
 
-    public static function translate($domain) {
+    public static function translate($domain)
+    {
         $translations = self::$translations;
         return [
-            function ($text) use ($translations) { return $translations[$text] ?? $text; },
-            function ($singular, $plural, $n) { return $n != 1 ? $plural : $singular; },
+            function ($text) use ($translations) {
+                return $translations[$text] ?? $text;
+            },
+            function ($singular, $plural, $n) {
+                return $n != 1 ? $plural : $singular;
+            },
         ];
     }
 
     protected $config;
     protected $instances = [];
 
-    public function __construct() {
+    public function __construct()
+    {
         $this->config = new PluginConfig();
     }
 
-    public function getConfig() {
+    public function getConfig()
+    {
         return $this->config;
     }
 
-    public function getName() {
+    public function getName()
+    {
         return 'Markdown Support';
     }
 
-    public function isSingleton() {
+    public function isSingleton()
+    {
         return true;
     }
 
-    public function getNumInstances() {
+    public function getNumInstances()
+    {
         return count($this->instances);
     }
 
-    public function addInstance($vars, &$errors) {
+    public function addInstance($vars, &$errors)
+    {
         $this->instances[] = $vars;
         return true;
     }
 
-    public function bootstrap() {
+    public function bootstrap()
+    {
         // Override in child classes
     }
 
-    public function enable() {
+    public function enable()
+    {
         return true;
     }
 
-    public function init() {
+    public function init()
+    {
     }
 
-    public function isActive() {
+    public function isActive()
+    {
         return true;
     }
 
-    public function getId() {
+    public function getId()
+    {
         return 7;
     }
 }
@@ -80,10 +97,12 @@ if (!class_exists('Plugin', false)) {
 /**
  * Mock OsticketConfig class
  */
-class OsticketConfig {
+class OsticketConfig
+{
     public static $richText = true;
 
-    public function isRichTextEnabled() {
+    public function isRichTextEnabled()
+    {
         return self::$richText;
     }
 }
@@ -95,7 +114,8 @@ if (!class_exists('OsticketConfig', false)) {
 /**
  * Mock PluginConfig class
  */
-class PluginConfig {
+class PluginConfig
+{
     private $config = [
         'enabled' => true,
         'installed_version' => '1.0.0',
@@ -106,23 +126,28 @@ class PluginConfig {
         'show_toolbar' => true,
     ];
 
-    public function get($key) {
+    public function get($key)
+    {
         return $this->config[$key] ?? null;
     }
 
-    public function set($key, $value) {
+    public function set($key, $value)
+    {
         $this->config[$key] = $value;
     }
 
-    public function getForm() {
+    public function getForm()
+    {
         return new MockForm();
     }
 
-    public function pre_save(&$config = [], &$errors = []) {
+    public function pre_save(&$config = [], &$errors = [])
+    {
         return true;
     }
 
-    public function getOptions() {
+    public function getOptions()
+    {
         return [];
     }
 }
@@ -135,8 +160,10 @@ if (!class_exists('PluginConfig', false)) {
 /**
  * Mock Form class (for PluginConfig validation)
  */
-class MockForm {
-    public function getField($name) {
+class MockForm
+{
+    public function getField($name)
+    {
         return new MockFormField();
     }
 }
@@ -144,8 +171,10 @@ class MockForm {
 /**
  * Mock FormField class
  */
-class MockFormField {
-    public function addError($message) {
+class MockFormField
+{
+    public function addError($message)
+    {
         // No-op in mock
     }
 }
@@ -153,10 +182,12 @@ class MockFormField {
 /**
  * Mock BooleanField class
  */
-class BooleanField extends MockFormField {
+class BooleanField extends MockFormField
+{
     private $config;
 
-    public function __construct($config) {
+    public function __construct($config)
+    {
         $this->config = $config;
     }
 }
@@ -168,10 +199,12 @@ if (!class_exists('BooleanField', false)) {
 /**
  * Mock ChoiceField class
  */
-class ChoiceField extends MockFormField {
+class ChoiceField extends MockFormField
+{
     private $config;
 
-    public function __construct($config) {
+    public function __construct($config)
+    {
         $this->config = $config;
     }
 }
@@ -183,10 +216,12 @@ if (!class_exists('ChoiceField', false)) {
 /**
  * Mock TextboxField class
  */
-class TextboxField extends MockFormField {
+class TextboxField extends MockFormField
+{
     private $config;
 
-    public function __construct($config) {
+    public function __construct($config)
+    {
         $this->config = $config;
     }
 }
@@ -198,14 +233,17 @@ if (!class_exists('TextboxField', false)) {
 /**
  * Mock SectionBreakField class: shows its label and hint, has no value
  */
-class SectionBreakField extends MockFormField {
+class SectionBreakField extends MockFormField
+{
     private $config;
 
-    public function __construct($config) {
+    public function __construct($config)
+    {
         $this->config = $config;
     }
 
-    public function get($name) {
+    public function get($name)
+    {
         return $this->config[$name] ?? null;
     }
 }
@@ -217,10 +255,12 @@ if (!class_exists('SectionBreakField', false)) {
 /**
  * Mock VisibilityConstraint class
  */
-class VisibilityConstraint {
+class VisibilityConstraint
+{
     const HIDDEN = 1;
 
-    public function __construct($query, $visibility) {
+    public function __construct($query, $visibility)
+    {
         // No-op in mock
     }
 }
@@ -232,8 +272,10 @@ if (!class_exists('VisibilityConstraint', false)) {
 /**
  * Mock Q class (query builder)
  */
-class Q {
-    public function __construct($conditions) {
+class Q
+{
+    public function __construct($conditions)
+    {
         // No-op in mock
     }
 }
@@ -245,49 +287,54 @@ if (!class_exists('Q', false)) {
 /**
  * Mock ThreadEntryBody base class
  */
-class ThreadEntryBody {
+class ThreadEntryBody
+{
     public $body;
     protected $type;
     protected $options;
 
     // Static array of supported types (will be extended by plugin)
-    static $types = ['text', 'html'];
+    public static $types = ['text', 'html'];
 
-    public function __construct($body, $type='text', $options=array()) {
+    public function __construct($body, $type = 'text', $options = array())
+    {
         $this->body = $body;
         $this->type = $type;
         $this->options = $options;
     }
 
-    public function getBody() {
+    public function getBody()
+    {
         return $this->body;
     }
 
-    public function getType() {
+    public function getType()
+    {
         return $this->type;
     }
 
-    public function display($output=false) {
+    public function display($output = false)
+    {
         return $this->body;
     }
 
-    public function toHtml() {
+    public function toHtml()
+    {
         return $this->body;
     }
 
-    public function getSearchable() {
+    public function getSearchable()
+    {
         return strip_tags($this->body);
     }
 
-    public function getClean() {
+    public function getClean()
+    {
         return $this->body;
     }
 
-    public function getOriginal() {
-        return $this->body;
-    }
-
-    public function isEmpty() {
+    public function isEmpty()
+    {
         return empty(trim($this->body));
     }
 }
@@ -300,33 +347,39 @@ if (!class_exists('ThreadEntryBody', false)) {
 /**
  * Mock TextThreadEntryBody: escapes its source in every output, like osTicket 1.18
  */
-class TextThreadEntryBody extends ThreadEntryBody {
-    public function __construct($body, $options=array()) {
+class TextThreadEntryBody extends ThreadEntryBody
+{
+    public function __construct($body, $options = array())
+    {
         parent::__construct($body, 'text', $options);
     }
 
-    public function getClean() {
+    public function getClean()
+    {
         return self::escape(trim($this->body));
     }
 
-    public function toHtml() {
+    public function toHtml()
+    {
         return $this->display('html');
     }
 
-    public function display($output=false) {
+    public function display($output = false)
+    {
         $escaped = self::escape($this->body);
         switch ($output) {
-        case 'html':
-        case 'email':
-            return '<div style="white-space:pre-wrap">' . $escaped . '</div>';
-        case 'pdf':
-            return nl2br($escaped);
-        default:
-            return '<pre>' . $escaped . '</pre>';
+            case 'html':
+            case 'email':
+                return '<div style="white-space:pre-wrap">' . $escaped . '</div>';
+            case 'pdf':
+                return nl2br($escaped);
+            default:
+                return '<pre>' . $escaped . '</pre>';
         }
     }
 
-    private static function escape($text) {
+    private static function escape($text)
+    {
         return htmlspecialchars($text, ENT_COMPAT | ENT_HTML401, 'UTF-8', false);
     }
 }
@@ -336,9 +389,30 @@ if (!class_exists('TextThreadEntryBody', false)) {
 }
 
 /**
+ * Mock Attachment model
+ */
+class Attachment
+{
+    public static function objects()
+    {
+        return new self();
+    }
+
+    public function filter($criteria)
+    {
+        return \MarkdownSupport\Tests\Support\FakeAttachments::find($criteria);
+    }
+}
+
+if (!class_exists('Attachment', false)) {
+    class_alias(Attachment::class, 'Attachment');
+}
+
+/**
  * Mock Format utility class (osTicket's HTML sanitization)
  */
-class Format {
+class Format
+{
     /**
      * Sanitize HTML to prevent XSS attacks
      *
@@ -350,18 +424,28 @@ class Format {
      * @param string $html HTML to sanitize
      * @return string Sanitized HTML
      */
-    public static function sanitize($html) {
+    public static function sanitize($html)
+    {
         return self::safe_html(self::localizeInlineImages($html));
     }
 
-    public static function localizeInlineImages($html) {
-        return $html;
+    /**
+     * Like osTicket 1.18, turns file.php URLs of images into references
+     */
+    public static function localizeInlineImages($html)
+    {
+        return preg_replace(
+            '`<img src="(?:https?:/)?(?:/[^/"]+)*?/file\\.php\\?(?:\w+=[^&"]+&(?:amp;)?)*?key=([^&"]+)[^"]*`',
+            '<img src="cid:$1',
+            $html
+        );
     }
 
     /**
      * Like osTicket, decodes the HTML first unless told otherwise
      */
-    public static function safe_html($html, $options = []) {
+    public static function safe_html($html, $options = [])
+    {
         if ($options['decode'] ?? true) {
             $html = html_entity_decode($html, ENT_NOQUOTES, 'UTF-8');
         }
@@ -392,7 +476,8 @@ class Format {
     /**
      * Remove emoji that osTicket's database cannot store (excerpt of the ranges)
      */
-    public static function strip_emoticons($text) {
+    public static function strip_emoticons($text)
+    {
         return preg_replace('/[\x{1F300}-\x{1F6FF}\x{2702}-\x{27B0}\x{B0}\x{BA}]/u', '', $text);
     }
 
@@ -402,7 +487,8 @@ class Format {
      * @param string $text Text to encode
      * @return string Encoded text
      */
-    public static function htmlchars($text) {
+    public static function htmlchars($text)
+    {
         return htmlspecialchars($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
     }
 
@@ -412,7 +498,8 @@ class Format {
      * @param string $html HTML to convert
      * @return string Plain text
      */
-    public static function html2text($html) {
+    public static function html2text($html)
+    {
         // Remove HTML tags
         $text = strip_tags($html);
 
@@ -434,11 +521,14 @@ if (!class_exists('Format', false)) {
 /**
  * Mock Http: osTicket sends the response and exits
  */
-class HttpResponse extends \Exception {
+class HttpResponse extends \Exception
+{
 }
 
-class Http {
-    public static function response($code, $content = false, $contentType = 'text/html', $charset = 'UTF-8') {
+class Http
+{
+    public static function response($code, $content = false, $contentType = 'text/html', $charset = 'UTF-8')
+    {
         throw new HttpResponse((string) $content, $code);
     }
 }
@@ -451,17 +541,20 @@ if (!class_exists('Http', false)) {
 /**
  * Mock Signal system (osTicket's event system)
  */
-class Signal {
+class Signal
+{
     private static $handlers = [];
 
-    public static function connect($signal, $callback) {
+    public static function connect($signal, $callback)
+    {
         if (!isset(self::$handlers[$signal])) {
             self::$handlers[$signal] = [];
         }
         self::$handlers[$signal][] = $callback;
     }
 
-    public static function send($signal, ...$args) {
+    public static function send($signal, ...$args)
+    {
         if (!isset(self::$handlers[$signal])) {
             return;
         }
@@ -471,11 +564,13 @@ class Signal {
         }
     }
 
-    public static function getHandlers($signal) {
+    public static function getHandlers($signal)
+    {
         return self::$handlers[$signal] ?? [];
     }
 
-    public static function clearHandlers($signal = null) {
+    public static function clearHandlers($signal = null)
+    {
         if ($signal === null) {
             self::$handlers = [];
         } else {
@@ -492,20 +587,24 @@ if (!class_exists('Signal', false)) {
 /**
  * Mock Ticket class
  */
-class Ticket {
+class Ticket
+{
     private $id;
     private $number;
 
-    public function __construct($id = 1, $number = 'ABC-123') {
+    public function __construct($id = 1, $number = 'ABC-123')
+    {
         $this->id = $id;
         $this->number = $number;
     }
 
-    public function getId() {
+    public function getId()
+    {
         return $this->id;
     }
 
-    public function getNumber() {
+    public function getNumber()
+    {
         return $this->number;
     }
 }

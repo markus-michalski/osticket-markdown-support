@@ -8,7 +8,8 @@
     "erusev/parsedown": "~1.8.0"
   },
   "require-dev": {
-    "phpunit/phpunit": "^10.5.62"
+    "phpunit/phpunit": "^10.5.62",
+    "squizlabs/php_codesniffer": "^4.0"
   },
   "autoload": {
     "psr-4": {
@@ -18,7 +19,6 @@
       "class.MarkdownPlugin.php",
       "config.php",
       "MarkdownDetector.php",
-      "TicketFormatHandler.php",
       "markdown-body.php"
     ]
   },
@@ -44,6 +44,8 @@
     "test:security": "phpunit --testsuite=Security --colors=always",
     "test:integration": "phpunit --testsuite=Integration",
     "test:coverage": "phpunit --coverage-html coverage/",
-    "test:coverage-text": "phpunit --coverage-text"
+    "test:coverage-text": "phpunit --coverage-text",
+    "cs": "phpcs",
+    "cs:fix": "phpcbf"
   }
 }

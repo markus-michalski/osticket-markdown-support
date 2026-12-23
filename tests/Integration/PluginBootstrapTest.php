@@ -175,10 +175,16 @@ class PluginBootstrapTest extends TestCase
         $output = ob_get_clean();
 
         // Verify assets were injected
-        $this->assertStringContainsString('markdown-editor.css', $output,
-            'CSS should be injected on ticket view');
-        $this->assertStringContainsString('markdown-editor.js', $output,
-            'JavaScript should be injected on ticket view');
+        $this->assertStringContainsString(
+            'markdown-editor.css',
+            $output,
+            'CSS should be injected on ticket view'
+        );
+        $this->assertStringContainsString(
+            'markdown-editor.js',
+            $output,
+            'JavaScript should be injected on ticket view'
+        );
     }
 
     /**
@@ -209,8 +215,10 @@ class PluginBootstrapTest extends TestCase
 
         $result = $this->plugin->enable();
 
-        $this->assertTrue($result === true || is_array($result) && empty($result),
-            'Enable should return true or empty errors array');
+        $this->assertTrue(
+            $result === true || is_array($result) && empty($result),
+            'Enable should return true or empty errors array'
+        );
 
         // Should have created instance
         $this->assertSame(1, $this->plugin->getNumInstances());
@@ -342,14 +350,11 @@ class PluginBootstrapTest extends TestCase
         );
     }
 
-    public function testTicketFormHandlerUsesTheSameThreshold(): void
+    public function testAutoDetectionThresholdIsCached(): void
     {
-        $handler = new \TicketFormatHandler(['auto_detect_markdown' => true]);
-
         $this->plugin->bootstrap();
 
         $this->assertSame(10, ConfigCache::getInstance()->get('auto_detect_threshold'));
-        $this->assertSame('html', $handler->determineFormat(['message' => 'an *italic* word']));
     }
 
     public function testFilesOfEarlierVersionsAreRemoved(): void
@@ -454,8 +459,11 @@ class PluginBootstrapTest extends TestCase
         Signal::send('object.view', $ticket);
         $output = ob_get_clean();
 
-        $this->assertStringContainsString('?v=1.2.3', $output,
-            'Version parameter should be included for cache busting');
+        $this->assertStringContainsString(
+            '?v=1.2.3',
+            $output,
+            'Version parameter should be included for cache busting'
+        );
     }
 
     /**
@@ -476,8 +484,11 @@ class PluginBootstrapTest extends TestCase
         $this->assertStringContainsString('<script defer src=', $output);
 
         // Should not contain unescaped special characters that could break HTML
-        $this->assertStringNotContainsString('"><script>', $output,
-            'Output should not be vulnerable to XSS via attribute injection');
+        $this->assertStringNotContainsString(
+            '"><script>',
+            $output,
+            'Output should not be vulnerable to XSS via attribute injection'
+        );
     }
 
     /**
@@ -580,8 +591,10 @@ class PluginBootstrapTest extends TestCase
         $config = $this->plugin->getConfig();
 
         $this->assertTrue($config->get('enabled'), 'Plugin should be enabled by default');
-        $this->assertFalse($config->get('auto_convert_to_markdown'),
-            'Auto-convert should be disabled by default');
+        $this->assertFalse(
+            $config->get('auto_convert_to_markdown'),
+            'Auto-convert should be disabled by default'
+        );
     }
 
     /**
@@ -603,21 +616,7 @@ class PluginBootstrapTest extends TestCase
 
         $cache = ConfigCache::getInstance();
 
-        $this->assertTrue($cache->isPopulated());
         $this->assertNotNull($cache->get('default_format'));
-    }
-
-    /**
-     * Test 25: Legacy getCachedConfig returns cached config
-     */
-    public function testLegacyGetCachedConfigReturnsCache(): void
-    {
-        $this->plugin->bootstrap();
-
-        $config = MarkdownPlugin::getCachedConfig();
-
-        $this->assertIsArray($config);
-        $this->assertArrayHasKey('default_format', $config);
     }
 
     private static function installedPluginFile(): string

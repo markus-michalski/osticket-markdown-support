@@ -1,4 +1,5 @@
 <?php
+
 /**
  * German translation for Markdown Support Plugin
  *

@@ -137,6 +137,9 @@ The plugin deletes files that it no longer uses. If the web server has no permis
 - `api/markdown-preview.php`
 - `include/plugins/markdown-support/markdown-preview.php`
 - `include/plugins/markdown-support/i18n/de_DE/`
+- `include/plugins/markdown-support/TicketFormatHandler.php`
+- `include/plugins/markdown-support/src/Format/FormatHandlerInterface.php`
+- `include/plugins/markdown-support/src/Format/MarkdownDetectorInterface.php`
 - `include/class.thread.php.markdown-backup`
 
 If `include/.htaccess` contains rules of version 2.2.2 or earlier, remove only the two blocks that start with `# Allow static assets and API endpoints for plugins` and `# Allow PHP API endpoints in plugin directories`. Do not delete the file, because osTicket needs it.

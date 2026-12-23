@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Markdown in rich text fields that are not part of a thread, such as custom ticket fields, is saved as formatted HTML, because osTicket has no Markdown format for them. With rich text disabled in osTicket, these fields keep osTicket's editor
 - Embedded videos become links when switching from HTML to Markdown; so far they were removed
 - CI fails when the PHPUnit run is cut short, for example by `exit` in tested code
+- CI checks the PHP code style (PSR-12)
 - Markdown auto-detection needs a clearer signal, also in web forms: lists need at least two items of the same level (nested items and indented lines can be between them), a heading with a single `#` needs a blank line or the end of the text after it, and italic text, inline code, quotes or horizontal rules alone are no longer enough
 - With auto-convert on, tickets created over the API are now converted, too; send the format `text` for machine-generated text that has to stay as it is
 - Plain-text API messages with the format `html` stay text, and HTML API messages with the format `markdown` stay HTML; so far only the format of the stored entry was changed
@@ -35,7 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nothing yet
 
 ### Removed
-- Nothing yet
+- Code without a use, such as the class `TicketFormatHandler` and the interfaces in `src/Format/`; nothing changes for users
 
 ### Fixed
 - A Markdown field is no longer removed together with its text when an HTML editor starts around it, also after switching from HTML to Markdown
@@ -50,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Ticket messages, client replies, task descriptions and comments in dialogs keep their line breaks and structure in Markdown format. The forms for ticket messages and client replies show the full editor with image upload and, for signed-in users, a preview
 - Rich text fields with existing content, such as an edited HTML entry, open in HTML format instead of showing their HTML tags. An edited HTML entry only becomes a Markdown entry if you switch to Markdown
 - The format selection is always above the text and stays there after switching from HTML to Markdown
+- Uploaded images are displayed in saved Markdown entries, also in existing ones, for agents and clients. An uploaded image is only displayed if it is attached to the entry; images from other websites are displayed as before
 - Images that clients upload in the Markdown editor are kept when the ticket or reply is saved
 - Selecting another help topic keeps the Markdown text of a new ticket
 - With rich text disabled in osTicket, emails contain the Markdown text instead of HTML tags

@@ -2,6 +2,7 @@
 
 namespace MarkdownSupport\Tests\Unit\Security;
 
+use MarkdownSupport\Tests\Support\FakeAttachments;
 use PHPUnit\Framework\TestCase;
 use MarkdownThreadEntryBody;
 
@@ -76,8 +77,11 @@ class XSSPreventionTest extends TestCase
 
         // JavaScript URL should NOT be executable (either removed or encoded)
         // Parsedown URL-encodes the colon, making it safe
-        $this->assertStringNotContainsString('href="javascript:', $html,
-            'javascript: URLs must not be directly executable in href');
+        $this->assertStringNotContainsString(
+            'href="javascript:',
+            $html,
+            'javascript: URLs must not be directly executable in href'
+        );
     }
 
     /**
@@ -100,8 +104,11 @@ class XSSPreventionTest extends TestCase
             $html = $body->display();
 
             // The key security check: href should not contain executable "javascript:"
-            $this->assertStringNotContainsString('href="javascript:', $html,
-                "Executable JavaScript URLs must be blocked: {$maliciousMarkdown}");
+            $this->assertStringNotContainsString(
+                'href="javascript:',
+                $html,
+                "Executable JavaScript URLs must be blocked: {$maliciousMarkdown}"
+            );
         }
     }
 
@@ -168,10 +175,16 @@ class XSSPreventionTest extends TestCase
             $html = $body->display();
 
             // Script tags should be escaped (not executable)
-            $this->assertStringNotContainsString('<script>', $html,
-                "Executable script tags must be escaped: {$maliciousMarkdown}");
-            $this->assertStringNotContainsString('<svg', $html,
-                "SVG tags should be escaped: {$maliciousMarkdown}");
+            $this->assertStringNotContainsString(
+                '<script>',
+                $html,
+                "Executable script tags must be escaped: {$maliciousMarkdown}"
+            );
+            $this->assertStringNotContainsString(
+                '<svg',
+                $html,
+                "SVG tags should be escaped: {$maliciousMarkdown}"
+            );
         }
     }
 
@@ -194,8 +207,11 @@ class XSSPreventionTest extends TestCase
             $html = $body->display();
 
             // None of the case variations should be directly executable
-            $this->assertDoesNotMatchRegularExpression('/href="javascript:/i', $html,
-                "Executable JavaScript URLs must be blocked: {$maliciousMarkdown}");
+            $this->assertDoesNotMatchRegularExpression(
+                '/href="javascript:/i',
+                $html,
+                "Executable JavaScript URLs must be blocked: {$maliciousMarkdown}"
+            );
         }
     }
 
@@ -317,8 +333,11 @@ class XSSPreventionTest extends TestCase
         // Script should never be executable
         $this->assertStringNotContainsString('<script>', $html, 'Script tags must not be executable');
         // HTML entities should remain safe (either as-is or double-encoded)
-        $this->assertMatchesRegularExpression('/&#60;|&amp;#60;/', $html,
-            'HTML entities should remain encoded');
+        $this->assertMatchesRegularExpression(
+            '/&#60;|&amp;#60;/',
+            $html,
+            'HTML entities should remain encoded'
+        );
     }
 
     /**
@@ -385,8 +404,11 @@ class XSSPreventionTest extends TestCase
         $html = $body->display();
 
         // The key security check: src should not contain executable "javascript:"
-        $this->assertStringNotContainsString('src="javascript:', $html,
-            'javascript: URLs must not be directly executable in src');
+        $this->assertStringNotContainsString(
+            'src="javascript:',
+            $html,
+            'javascript: URLs must not be directly executable in src'
+        );
     }
 
     /**
@@ -517,5 +539,41 @@ MARKDOWN;
             'entity' => ['&lt;b&gt;', '&lt;b&gt;'],
             'code' => ['`<i>a</i>`', '<code>&lt;i&gt;a&lt;/i&gt;</code>'],
         ];
+    }
+
+    /**
+     * Every output passes both layers, also the one with URLs for uploaded images
+     *
+     * @testWith ["html"]
+     *           ["email"]
+     *           ["pdf"]
+     */
+    public function testEveryOutputModeIsFiltered(string $output): void
+    {
+        $key = str_repeat('k', 32);
+        $vectors = [
+            '<div onclick="alert(1)">Click</div>',
+            '<img src=x onerror=alert(1)>',
+            '<img src="data:text/html,<script>alert(1)</script>">',
+            '<meta http-equiv="refresh" content="0;url=javascript:alert(1)">',
+            '[Link](javascript:alert(1))',
+        ];
+
+        foreach ($vectors as $vector) {
+            $source = $vector . "\n\n![a](/file.php?key=" . $key . ')';
+            FakeAttachments::reset();
+            FakeAttachments::add(5, 7, $source, $key);
+            $body = new MarkdownThreadEntryBody($source, ['image_options' => ['type' => 'H', 'object_id' => 7]]);
+
+            $html = $body->display($output);
+
+            $this->assertSame($output === 'html' ? 1 : 0, substr_count($html, 'data-cid='), $vector);
+            $this->assertSame(
+                $body->display(),
+                preg_replace('/src="[^"]*" data-cid="([^"]*)"/', 'src="cid:$1"', $html),
+                $vector
+            );
+        }
+        FakeAttachments::reset();
     }
 }

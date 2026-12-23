@@ -1,5 +1,6 @@
 <?php
 
+use MarkdownSupport\Format\EntryImages;
 use MarkdownSupport\Format\MarkdownRenderer;
 
 // Only load if ThreadEntryBody exists (production environment)
@@ -28,15 +29,16 @@ require_once $autoload_file;
  * Layer 1: Parsedown SafeMode - Escapes inline HTML, blocks <script> tags
  * Layer 2: Format::safe_html() - Removes javascript: URLs and dangerous attributes
  */
-class MarkdownThreadEntryBody extends ThreadEntryBody {
-
+class MarkdownThreadEntryBody extends ThreadEntryBody
+{
     /**
      * Constructor
      *
      * @param string $body Markdown content
-     * @param array $options Options (unused currently)
+     * @param array $options Options from osTicket; 'image_options' names the entry since 1.18.5
      */
-    function __construct($body, $options=array()) {
+    public function __construct($body, $options = array())
+    {
         parent::__construct($body, 'markdown', $options);
     }
 
@@ -46,10 +48,15 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
      * This is the main rendering method called by osTicket when displaying
      * thread entries in UI, emails, and PDFs.
      *
-     * @param string|bool $output Output mode: 'email', 'pdf', or false for HTML
+     * Uploaded images are references (cid:) in the HTML. osTicket needs them to
+     * attach the files when it saves the HTML, and for emails and PDFs. Only the
+     * output for the browser ('html') gets URLs.
+     *
+     * @param string|bool $output Output mode: 'html', 'email', 'pdf', or false for HTML to be saved
      * @return string Rendered HTML
      */
-    function display($output=false) {
+    public function display($output = false)
+    {
         // Handle empty body
         if (empty($this->body)) {
             return '';
@@ -64,17 +71,21 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
 
         // Handle different output modes
         switch ($output) {
-        case 'email':
-            // Email clients need inline styles and safe HTML
-            return $this->prepareForEmail($html);
+            case 'email':
+                // Email clients need inline styles and safe HTML
+                return $this->prepareForEmail($html);
 
-        case 'pdf':
-            // PDF export needs clean HTML without styles
-            return $this->prepareForPdf($html);
+            case 'pdf':
+                // PDF export needs clean HTML without styles
+                return $this->prepareForPdf($html);
 
-        default:
-            // Default: Return sanitized HTML for web display
-            return $html;
+            case 'html':
+                // The browser cannot load references
+                $entryId = $this->options['image_options']['object_id'] ?? null;
+                return EntryImages::addUrls($html, $this->body, $entryId === null ? null : (int) $entryId);
+
+            default:
+                return $html;
         }
     }
 
@@ -84,7 +95,8 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
      * @param string $html Sanitized HTML
      * @return string Email-ready HTML
      */
-    function prepareForEmail($html) {
+    public function prepareForEmail($html)
+    {
         // Future: Add inline CSS styles for better email rendering
         // For now, return sanitized HTML as-is
         return $html;
@@ -96,7 +108,8 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
      * @param string $html Sanitized HTML
      * @return string PDF-ready HTML
      */
-    function prepareForPdf($html) {
+    public function prepareForPdf($html)
+    {
         // PDF export needs clean HTML without external resources
         // Remove any remaining external links to images/scripts
         $html = preg_replace('/<img[^>]+src="https?:\/\/[^"]+"[^>]*>/i', '[Image]', $html);
@@ -105,13 +118,12 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
     }
 
     /**
-     * Convert to HTML (alias for display())
-     *
-     * Used by various osTicket components that expect toHtml() method
+     * Get the HTML that osTicket shows in the browser
      *
      * @return string Rendered HTML
      */
-    function toHtml() {
+    public function toHtml()
+    {
         return $this->display('html');
     }
 
@@ -122,32 +134,23 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
      *
      * @return string Plain text without HTML tags
      */
-    function getSearchable() {
+    public function getSearchable()
+    {
         // Convert to HTML first
-        $html = $this->toHtml();
+        $html = $this->display();
 
         // Strip HTML tags to get plain text
         return Format::html2text($html);
     }
 
     /**
-     * Get clean HTML for display (backward compatibility)
+     * Get the HTML that osTicket saves
      *
      * @return string Rendered HTML
      */
-    function getClean() {
+    public function getClean()
+    {
         return $this->display();
-    }
-
-    /**
-     * Get body as plain text (for editing)
-     *
-     * Returns raw Markdown source, not rendered HTML
-     *
-     * @return string Raw Markdown content
-     */
-    function getOriginal() {
-        return $this->body;
     }
 
     /**
@@ -155,7 +158,8 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
      *
      * @return string 'markdown'
      */
-    function getType() {
+    public function getType()
+    {
         return 'markdown';
     }
 
@@ -164,22 +168,8 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
      *
      * @return bool True if body is empty
      */
-    function isEmpty() {
+    public function isEmpty()
+    {
         return empty(trim((string)$this->body));
-    }
-}
-
-/**
- * Factory method extension for ThreadEntryBody::fromFormattedText()
- *
- * This would be registered via a hook/filter if osTicket supported it.
- * For now, we rely on direct instantiation via 'new MarkdownThreadEntryBody()'
- */
-if (!function_exists('markdown_thread_entry_factory')) {
-    function markdown_thread_entry_factory($text, $format, $options) {
-        if ($format === 'markdown') {
-            return new MarkdownThreadEntryBody($text, $options);
-        }
-        return null; // Let osTicket handle other formats
     }
 }
