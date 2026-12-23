@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MarkdownSupport\Tests\Unit\Storage;
 
+use MarkdownSupport\Format\MarkdownRenderer;
 use MarkdownSupport\Format\StoredHtml;
 use MarkdownSupport\Storage\EntryMigration;
 use MarkdownSupport\Storage\EntryStorage;
@@ -148,16 +149,146 @@ final class EntryMigrationTest extends TestCase
         self::assertStringContainsString('Failed to save the Markdown source of entry 1', $log);
     }
 
-    public function testFailedQueryDoesNotEndTheMigration(): void
+    /**
+     * osTicket cannot show the entries that are left
+     *
+     * @testWith ["/^SELECT id, body/"]
+     *           ["/id > \"100\"/"]
+     *           ["/^UPDATE/"]
+     *           ["/^SELECT GET_LOCK/"]
+     */
+    public function testFailedQueryDoesNotEndTheMigration(string $pattern): void
     {
-        FakeDatabase::$markdownEntries = [1 => 'a'];
-        FakeDatabase::$failPattern = '/^SELECT id, body/';
+        FakeDatabase::$markdownEntries = array_fill(1, 150, 'a');
+        FakeDatabase::$failPattern = $pattern;
 
         self::captureLog(function (): void {
             self::assertFalse($this->migrate());
         });
 
         self::assertFalse($this->sources->isMigrated());
+    }
+
+    public function testEntryThatCannotBeSavedDoesNotBlockTheOthers(): void
+    {
+        FakeDatabase::$markdownEntries = [1 => 'a', 2 => 'b', 3 => 'c'];
+        FakeDatabase::$failPattern = '/^UPDATE.* WHERE id = "1"$/s';
+
+        self::captureLog(function (): void {
+            self::assertFalse($this->migrate());
+        });
+
+        self::assertSame([1 => 'a'], FakeDatabase::$markdownEntries);
+        self::assertFalse($this->sources->isMigrated());
+
+        FakeDatabase::$failPattern = '';
+        self::assertTrue($this->migrate());
+    }
+
+    /**
+     * The migration runs on each page, also in the admin panel
+     */
+    public function testExceptionDoesNotStopOsTicket(): void
+    {
+        FakeDatabase::$markdownEntries = [1 => '![a](/file.php?key=' . str_repeat('a', 32) . ')', 2 => 'b'];
+        FakeAttachments::$fail = true;
+
+        $log = self::captureLog(function (): void {
+            self::assertFalse($this->migrate());
+        });
+
+        self::assertSame([2], array_keys(FakeDatabase::$updates));
+        self::assertStringContainsString('Failed to migrate entry 1: ', $log);
+    }
+
+    public function testBrokenDatabaseIsNotTriedForEachEntry(): void
+    {
+        FakeDatabase::$markdownEntries = array_fill(1, 50, 'a');
+        FakeDatabase::$failPattern = '/^INSERT/';
+
+        $log = self::captureLog(function (): void {
+            self::assertFalse($this->migrate());
+        });
+
+        self::assertSame(10, substr_count($log, 'Failed to save'));
+    }
+
+    /**
+     * The table has no index on the format, and an entry can have 64 KB
+     */
+    public function testRequestsThatDoNotMigrateReadNoEntries(): void
+    {
+        FakeDatabase::$markdownEntries = [1 => 'a'];
+
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $this->migrate();
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        FakeDatabase::$locked = true;
+        $this->migrate();
+
+        self::assertSame([], preg_grep('/body/', FakeDatabase::$log));
+    }
+
+    public function testLockIsReleased(): void
+    {
+        FakeDatabase::$markdownEntries = [1 => 'a'];
+        $this->migrate();
+
+        $get = array_values(preg_grep('/GET_LOCK/', FakeDatabase::$log));
+        $release = array_values(preg_grep('/RELEASE_LOCK/', FakeDatabase::$log));
+        self::assertCount(1, $get);
+        self::assertCount(1, $release);
+        preg_match('/"[^"]+"/', $get[0], $name);
+        self::assertStringContainsString($name[0], $release[0]);
+    }
+
+    /**
+     * osTicket 1.18.0-1.18.4 shows any file whose key is in the HTML
+     */
+    public function testImagesOfOtherEntriesAreLeftOut(): void
+    {
+        $own = str_repeat('Ab', 16);
+        $others = [str_repeat('c', 32), str_repeat('d', 32)];
+        FakeAttachments::add(1, 7, '', $own);
+        FakeAttachments::add(2, 8, '', $others[0]);
+        FakeAttachments::add(3, 7, '', $others[1], 'image/png', 'T');
+        FakeDatabase::$markdownEntries = [7 => ''];
+        foreach ([strtolower($own), ...$others] as $key) {
+            FakeDatabase::$markdownEntries[7] .= '![a](/file.php?key=' . $key . '&expires=1) ';
+        }
+
+        $this->migrate();
+
+        $html = FakeDatabase::$updates[7]['body'];
+        self::assertStringContainsString('src="cid:' . strtolower($own) . '"', $html);
+        self::assertSame(2, substr_count($html, 'src=""'));
+    }
+
+    /**
+     * An agent opens the entry for editing
+     */
+    public function testRequestedEntryIsMigratedFirst(): void
+    {
+        FakeDatabase::$markdownEntries = [1 => 'a', 2 => 'b'];
+        FakeDatabase::$locked = true;
+
+        self::assertFalse($this->migrate(2.0, 2));
+
+        self::assertSame([1 => 'a'], FakeDatabase::$markdownEntries);
+        self::assertSame([2 => 'b'], FakeDatabase::$sources);
+    }
+
+    /**
+     * MarkdownRenderer shows an entry as plain text when its budget for the request is used
+     * up, and the migration would store that
+     */
+    public function testRendererHasTimeForTheLastEntry(): void
+    {
+        $limit = (new \ReflectionClassConstant(EntryMigration::class, 'MAX_SECONDS'))->getValue();
+        $entry = (new \ReflectionClassConstant(MarkdownRenderer::class, 'MAX_SECONDS'))->getValue();
+        $request = (new \ReflectionClassConstant(MarkdownRenderer::class, 'MAX_SLOW_SECONDS'))->getValue();
+
+        self::assertLessThanOrEqual($request, $limit + $entry);
     }
 
     public function testNothingIsMigratedWithoutTheTable(): void
@@ -173,9 +304,9 @@ final class EntryMigrationTest extends TestCase
         self::assertStringContainsString('Failed to create the table ost_markdown_source', $log);
     }
 
-    private function migrate(float $seconds = 2.0): bool
+    private function migrate(float $seconds = 2.0, ?int $firstId = null): bool
     {
-        return (new EntryMigration($this->sources, new EntryStorage($this->sources), $seconds))->run();
+        return (new EntryMigration($this->sources, new EntryStorage($this->sources), $seconds))->run($firstId);
     }
 
     private static function captureLog(callable $code): string

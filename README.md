@@ -50,7 +50,15 @@ If the PHP version or the libraries in `vendor/` do not match, the plugin stays 
 
 Check the PHP version before the update: the plugin requires PHP 8.2 or newer and stays inactive on older versions. With an installation from Git, run `composer install --no-dev` after the update.
 
-Back up the database: Markdown entries are converted to HTML, and earlier versions of the plugin cannot reverse this. The conversion runs during the first page views after the update. Until it is complete, the web server needs write access to `include/class.thread.php`; the plugin then removes the case that earlier versions added to this file. Without write access, remove `case 'markdown':` and the line below it manually after the conversion.
+Back up the database: Markdown entries are converted to HTML, and earlier versions of the plugin cannot reverse this. To go back to an earlier version, restore the backup.
+
+The database user needs the permission to create tables. The conversion runs during the first page views after the update. It is complete when this query returns 0 (replace `ost_` with your table prefix):
+
+```sql
+SELECT COUNT(*) FROM ost_thread_entry WHERE format = 'markdown';
+```
+
+Until then, the web server needs write access to `include/class.thread.php`. After the conversion, the plugin removes the case that earlier versions added to this file. If the PHP error log contains `Failed to remove the patch from class.thread.php`, remove `case 'markdown':` and the line below it manually. If entries remain, the PHP error log names them and the reason.
 
 The plugin deletes files that it no longer uses. If the web server has no permission to do this, delete them manually:
 

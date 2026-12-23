@@ -30,8 +30,17 @@ final class FakeDatabase
     /** Whether another request migrates the entries */
     public static bool $locked = false;
 
+    /** @var callable|null Called when a request asks for the lock */
+    public static $onLock = null;
+
     /** @var string[] All queries */
     public static array $log = [];
+
+    /** @var string[] Failed queries that osTicket logs and reports to the admin by email */
+    public static array $reported = [];
+
+    /** @var int[] Entries whose format is not HTML, so they have no usable source */
+    public static array $textEntries = [];
 
     public static function reset(): void
     {
@@ -42,14 +51,30 @@ final class FakeDatabase
         self::$markdownEntries = [];
         self::$sources = [];
         self::$locked = false;
+        self::$onLock = null;
         self::$log = [];
+        self::$reported = [];
+        self::$textEntries = [];
         \Config::$values = [];
     }
 
     /**
      * @return bool|\ArrayIterator<int, array<string, mixed>> Rows of a SELECT query
      */
-    public static function query(string $sql)
+    public static function query(string $sql, bool $logError = true)
+    {
+        $result = self::execute($sql);
+        if ($result === false && $logError) {
+            self::$reported[] = $sql;
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return bool|\ArrayIterator<int, array<string, mixed>>
+     */
+    private static function execute(string $sql)
     {
         self::$log[] = $sql;
         if (self::$fail || (self::$failPattern !== '' && preg_match(self::$failPattern, $sql))) {
@@ -60,10 +85,28 @@ final class FakeDatabase
             return self::querySources($sql);
         }
         if (preg_match('/^SELECT (GET|RELEASE)_LOCK\(/', $sql, $match)) {
+            if (self::$onLock !== null) {
+                (self::$onLock)();
+            }
             return new \ArrayIterator([['locked' => self::$locked ? '0' : '1']]);
         }
         if ($sql === 'SELECT id FROM ost_thread_entry WHERE format = "markdown" LIMIT 1') {
             return self::findMarkdownEntries(0, 1);
+        }
+        if (
+            preg_match('/^SELECT id(, body)? FROM ost_thread_entry'
+            . ' WHERE format = "markdown" AND id = "(\d+)"$/', $sql, $match)
+        ) {
+            $id = (int) $match[2];
+            $body = self::$markdownEntries[$id] ?? null;
+            return new \ArrayIterator($body === null ? [] : [['id' => (string) $id, 'body' => $body]]);
+        }
+        if (
+            preg_match('/^INSERT INTO ost_config \(namespace, `key`, value\) VALUES \("([^"]+)", "(\w+)", "(\d)"\)'
+            . ' ON DUPLICATE KEY UPDATE value = VALUES\(value\)$/', $sql, $match)
+        ) {
+            \Config::$values[$match[1]][$match[2]] = $match[3];
+            return true;
         }
         if (
             preg_match('/^SELECT id, body FROM ost_thread_entry WHERE format = "markdown" AND id > "(\d+)"'
@@ -132,8 +175,13 @@ final class FakeDatabase
             self::$sources[(int) $match[1]] = json_decode($match[2]);
             return true;
         }
-        if (preg_match('/^SELECT source FROM \S+ WHERE entry_id = "(\d+)"$/', $sql, $match)) {
-            $source = self::$sources[(int) $match[1]] ?? null;
+        if (
+            preg_match('/^SELECT s\.source FROM ost_markdown_source s JOIN ost_thread_entry e ON e\.id = s\.entry_id'
+            . ' WHERE s\.entry_id = "(\d+)" AND e\.format = "html"$/', $sql, $match)
+        ) {
+            $id = (int) $match[1];
+            $isHtml = !isset(self::$markdownEntries[$id]) && !in_array($id, self::$textEntries, true);
+            $source = $isHtml ? self::$sources[$id] ?? null : null;
             return new \ArrayIterator($source === null ? [] : [['source' => $source]]);
         }
         if (strpos($sql, 'DELETE s FROM ost_markdown_source s LEFT JOIN ost_thread_entry e') === 0) {

@@ -7,6 +7,8 @@ namespace MarkdownSupport\Storage;
 /**
  * Table with the Markdown source of thread entries, which are stored as HTML
  *
+ * osTicket would report each failed query to the admin by email, so they are only logged.
+ *
  * This file has to work with PHP 7.4: the plugin also has to know on versions that it does
  * not support whether entries of earlier versions are left, and it can be deleted there.
  */
@@ -17,9 +19,6 @@ final class MarkdownSources
 
     /** @var string */
     private $table;
-
-    /** @var \Config|null */
-    private $config = null;
 
     public function __construct()
     {
@@ -32,7 +31,7 @@ final class MarkdownSources
             . 'entry_id int(11) unsigned NOT NULL, '
             . 'source mediumtext NOT NULL, '
             . 'PRIMARY KEY (entry_id)'
-            . ') DEFAULT CHARSET=utf8');
+            . ') DEFAULT CHARSET=utf8', false);
         if (!$created) {
             self::log('Failed to create the table ' . $this->table);
         }
@@ -44,7 +43,7 @@ final class MarkdownSources
     {
         $saved = db_query('INSERT INTO ' . $this->table . ' (entry_id, source) VALUES ('
             . db_input((string) $entryId) . ', ' . db_input(self::removeUnsupported($source))
-            . ') ON DUPLICATE KEY UPDATE source = VALUES(source)');
+            . ') ON DUPLICATE KEY UPDATE source = VALUES(source)', false);
         if (!$saved) {
             self::log('Failed to save the Markdown source of entry ' . $entryId);
         }
@@ -52,9 +51,15 @@ final class MarkdownSources
         return (bool) $saved;
     }
 
+    /**
+     * Get the source of an entry that shows its HTML
+     */
     public function find(int $entryId): ?string
     {
-        $result = db_query('SELECT source FROM ' . $this->table . ' WHERE entry_id = ' . db_input((string) $entryId));
+        $result = db_query('SELECT s.source FROM ' . $this->table . ' s'
+            . ' JOIN ' . THREAD_ENTRY_TABLE . ' e ON e.id = s.entry_id'
+            . ' WHERE s.entry_id = ' . db_input((string) $entryId)
+            . ' AND e.format = ' . db_input('html'), false);
         $row = $result ? db_fetch_array($result) : null;
 
         return $row ? (string) $row['source'] : null;
@@ -65,23 +70,50 @@ final class MarkdownSources
      */
     public function removeOrphans(): void
     {
-        db_query('DELETE s FROM ' . $this->table . ' s LEFT JOIN ' . THREAD_ENTRY_TABLE . ' e ON e.id = s.entry_id'
-            . ' WHERE e.id IS NULL');
+        $removed = db_query('DELETE s FROM ' . $this->table . ' s'
+            . ' LEFT JOIN ' . THREAD_ENTRY_TABLE . ' e ON e.id = s.entry_id'
+            . ' WHERE e.id IS NULL', false);
+        if (!$removed) {
+            self::log('Failed to remove the sources of deleted entries');
+        }
     }
 
     /**
      * Whether no entry has the format "markdown" of earlier versions any more
      *
      * osTicket has no index on the format, so this is not looked up on each request.
+     * Always reads the current value: another request can change it.
      */
     public function isMigrated(): bool
     {
-        return (bool) $this->getConfig()->get(self::MIGRATED);
+        return (bool) (new \Config(self::CONFIG_NAMESPACE))->get(self::MIGRATED);
     }
 
-    public function setMigrated(): void
+    /**
+     * osTicket's Config would report an error if two requests add the key at the same time
+     */
+    public function setMigrated(bool $isMigrated): bool
     {
-        $this->getConfig()->set(self::MIGRATED, '1');
+        $saved = db_query('INSERT INTO ' . CONFIG_TABLE . ' (namespace, `key`, value) VALUES ('
+            . db_input(self::CONFIG_NAMESPACE) . ', ' . db_input(self::MIGRATED) . ', '
+            . db_input($isMigrated ? '1' : '0')
+            . ') ON DUPLICATE KEY UPDATE value = VALUES(value)', false);
+        if (!$saved) {
+            self::log('Failed to save the state of the migration');
+        }
+
+        return (bool) $saved;
+    }
+
+    /**
+     * Whether an entry has the format "markdown", null if the query failed
+     */
+    public function hasUnmigratedEntries(): ?bool
+    {
+        $result = db_query('SELECT id FROM ' . THREAD_ENTRY_TABLE
+            . ' WHERE format = ' . db_input('markdown') . ' LIMIT 1', false);
+
+        return $result ? (bool) db_fetch_array($result) : null;
     }
 
     /**
@@ -95,14 +127,33 @@ final class MarkdownSources
             return true;
         }
 
-        $result = db_query('SELECT id FROM ' . THREAD_ENTRY_TABLE
-            . ' WHERE format = ' . db_input('markdown') . ' LIMIT 1');
-        if (!$result || db_fetch_array($result) || !$this->createTable()) {
-            return false;
-        }
-        $this->setMigrated();
+        return $this->hasUnmigratedEntries() === false && $this->createTable() && $this->setMigrated(true);
+    }
 
-        return true;
+    /**
+     * Keep other requests from migrating entries or changing class.thread.php
+     *
+     * @param int $seconds Time to wait for the other request
+     */
+    public function lock(int $seconds = 0): bool
+    {
+        $result = db_query('SELECT GET_LOCK(' . $this->getLockName() . ', ' . $seconds . ') AS locked', false);
+        $row = $result ? db_fetch_array($result) : null;
+
+        return (int) ($row['locked'] ?? 0) === 1;
+    }
+
+    public function unlock(): void
+    {
+        db_query('SELECT RELEASE_LOCK(' . $this->getLockName() . ')', false);
+    }
+
+    /**
+     * Locks apply to the whole database server
+     */
+    private function getLockName(): string
+    {
+        return db_input('markdown-' . md5((defined('DBNAME') ? DBNAME : '') . THREAD_ENTRY_TABLE));
     }
 
     /**
@@ -110,29 +161,21 @@ final class MarkdownSources
      */
     public function drop(): void
     {
-        if (!db_query('DROP TABLE IF EXISTS ' . $this->table)) {
+        if (!db_query('DROP TABLE IF EXISTS ' . $this->table, false)) {
             self::log('Failed to delete the table ' . $this->table);
         }
-        $this->getConfig()->destroy();
-        $this->config = null;
+        (new \Config(self::CONFIG_NAMESPACE))->destroy();
     }
 
     /**
      * osTicket's connection does not support characters with 4 bytes, for example emoji.
-     * The database would cut the text off there.
+     * The database would cut the text off there, and also at bytes that are not valid UTF-8.
      */
     public static function removeUnsupported(string $text): string
     {
+        $text = htmlspecialchars_decode(htmlspecialchars($text, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8'), ENT_NOQUOTES);
+
         return preg_replace('/[\x{10000}-\x{10FFFF}]/u', '', $text) ?? $text;
-    }
-
-    private function getConfig(): \Config
-    {
-        if ($this->config === null) {
-            $this->config = new \Config(self::CONFIG_NAMESPACE);
-        }
-
-        return $this->config;
     }
 
     private static function log(string $message): void

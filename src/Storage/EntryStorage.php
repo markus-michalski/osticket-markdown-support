@@ -61,7 +61,7 @@ final class EntryStorage
 
         $updated = db_query('UPDATE ' . THREAD_ENTRY_TABLE
             . ' SET ' . implode(', ', $assignments)
-            . ' WHERE id = ' . db_input((string) $entryId));
+            . ' WHERE id = ' . db_input((string) $entryId), false);
         if (!$updated) {
             error_log(sprintf(
                 '[Markdown-Support] Failed to update %s of entry %d: %s',

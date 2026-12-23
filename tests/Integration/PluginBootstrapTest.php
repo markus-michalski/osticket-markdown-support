@@ -313,16 +313,153 @@ class PluginBootstrapTest extends TestCase
         $this->assertSame([3 => '**a**'], FakeDatabase::$sources);
     }
 
-    public function testEditedEntryKeepsItsSourceBeforeTheMigration(): void
+    /**
+     * The dialog was opened before the update
+     *
+     * @testWith [{"body": "# T\n\n- a\n- b"}]
+     *           [{"body": "# T\n\n- a\n- b", "format": {"body": "markdown"}}]
+     */
+    public function testEditedEntryKeepsItsSourceBeforeTheMigration(array $post): void
     {
         self::keepUnmigratedEntry();
-        $_POST = ['body' => '**a**'];
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_SERVER['PATH_INFO'] = '/tickets/1/thread/99/edit';
+        $_POST = $post;
+        $this->plugin->getConfig()->set('auto_convert_to_markdown', true);
         $this->plugin->init();
+        $this->plugin->bootstrap();
 
-        Signal::send('threadentry.created', new FakeThreadEntry(3, 'N', '<p><strong>a</strong></p>', 'markdown'));
+        $this->assertSame($post['body'], $_POST['body']);
+        Signal::send('threadentry.created', new FakeThreadEntry(3, 'N', '<h1>T</h1> <ul><li>a</li><li>b</li></ul>', 'markdown'));
         $_POST = [];
 
-        $this->assertSame([3 => ['body' => '**a**']], FakeDatabase::$updates);
+        $this->assertSame([3 => ['body' => $post['body']]], FakeDatabase::$updates);
+        $this->assertSame([], FakeDatabase::$sources);
+    }
+
+    /**
+     * The dialog was opened before the update, and the entry was migrated since then
+     */
+    public function testDialogOpenedBeforeTheMigrationIsSavedAsMarkdown(): void
+    {
+        FakeDatabase::$sources = [5 => 'old'];
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_SERVER['PATH_INFO'] = '/tickets/1/thread/5/edit';
+        $_POST = ['body' => '**a**'];
+
+        $this->plugin->bootstrap();
+        ob_end_clean();
+        $body = $_POST['body'];
+        $_POST = [];
+
+        $this->assertSame('<p><strong>a</strong></p>', $body);
+    }
+
+    public function testEntryIsMigratedWhenItsDialogIsOpened(): void
+    {
+        self::keepUnmigratedEntry();
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $_SERVER['PATH_INFO'] = '/tickets/1/thread/99/edit';
+
+        $this->plugin->init();
+
+        $this->assertSame([99 => 'old'], FakeDatabase::$sources);
+    }
+
+    /**
+     * For example after a temporary return to version 2.3.0, or if a request was still running
+     * during the update
+     */
+    public function testEntriesThatAppearLaterAreMigratedAfterCron(): void
+    {
+        $this->plugin->init();
+        FakeDatabase::$markdownEntries = [7 => '**a**'];
+
+        Signal::send('cron', null, []);
+        Signal::clearHandlers();
+        (new MarkdownPlugin())->init();
+
+        $this->assertSame([7 => '**a**'], FakeDatabase::$sources);
+    }
+
+    /**
+     * Another request finishes the migration just before this one adds the case
+     */
+    public function testCaseIsNotAddedAgainAfterTheMigration(): void
+    {
+        self::keepUnmigratedEntry();
+        FakeDatabase::$onLock = static function (): void {
+            FakeDatabase::$markdownEntries = [];
+            \Config::$values['plugin.markdown-support']['entries_migrated'] = '1';
+        };
+
+        $this->plugin->init();
+
+        $this->assertSame(TemporaryOsTicket::THREAD_CLASS, file_get_contents(INCLUDE_DIR . 'class.thread.php'));
+    }
+
+    /**
+     * For example if the file could not be changed when the migration was complete
+     */
+    public function testRemainingCaseIsRemovedByCron(): void
+    {
+        $this->plugin->init();
+        (new \MarkdownSupport\Core\CorePatcher(INCLUDE_DIR))->patchFromFormattedText();
+
+        Signal::send('cron', null, []);
+
+        $this->assertSame(TemporaryOsTicket::THREAD_CLASS, file_get_contents(INCLUDE_DIR . 'class.thread.php'));
+    }
+
+    /**
+     * An earlier version was installed again for some time: it adds the case and saves entries
+     * in its format, which have to stay readable until cron runs
+     */
+    public function testEntriesOfAnEarlierVersionAreReadableBeforeCron(): void
+    {
+        $this->plugin->init();
+        (new \MarkdownSupport\Core\CorePatcher(INCLUDE_DIR))->patchFromFormattedText();
+        FakeDatabase::$markdownEntries = [7 => '**a**'];
+        $types = new \ReflectionProperty('ThreadEntryBody', 'types');
+        $types->setValue(null, ['text', 'html']);
+        Signal::clearHandlers();
+
+        $plugin = new MarkdownPlugin();
+        $plugin->init();
+        $this->assertContains('markdown', $types->getValue());
+
+        Signal::send('cron', null, []);
+        Signal::clearHandlers();
+        (new MarkdownPlugin())->init();
+        $this->assertSame([7 => '**a**'], FakeDatabase::$sources);
+        $this->assertSame(TemporaryOsTicket::THREAD_CLASS, file_get_contents(INCLUDE_DIR . 'class.thread.php'));
+    }
+
+    public function testCronChangesNothingBeforeTheMigration(): void
+    {
+        self::keepUnmigratedEntry();
+        $this->plugin->init();
+        FakeDatabase::$log = [];
+
+        Signal::send('cron', null, []);
+
+        $this->assertSame([], FakeDatabase::$log);
+        $this->assertStringContainsString("case 'markdown':", file_get_contents(INCLUDE_DIR . 'class.thread.php'));
+    }
+
+    /**
+     * The case is still needed for the entries that are left
+     */
+    public function testCaseStaysIfAnEntryCannotBeSaved(): void
+    {
+        FakeDatabase::$markdownEntries = [3 => '**a**'];
+        FakeDatabase::$failPattern = '/^UPDATE/';
+
+        self::captureLog(function (): void {
+            $this->plugin->init();
+        });
+
+        $this->assertStringContainsString("case 'markdown':", file_get_contents(INCLUDE_DIR . 'class.thread.php'));
     }
 
     public function testDialogForEditingContainsTheSource(): void
@@ -364,8 +501,7 @@ class PluginBootstrapTest extends TestCase
 
         Signal::send('cron', null, []);
 
-        $this->assertCount(1, FakeDatabase::$log);
-        $this->assertStringStartsWith('DELETE s FROM ost_markdown_source', FakeDatabase::$log[0]);
+        $this->assertCount(1, preg_grep('/^DELETE s FROM ost_markdown_source/', FakeDatabase::$log));
     }
 
     public function testMarkdownInApiTicketsIsDetected(): void

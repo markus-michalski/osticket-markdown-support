@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MarkdownSupport\Tests\Unit\Security;
 
+use MarkdownSupport\Format\MarkdownRenderer;
 use MarkdownSupport\Format\StoredHtml;
 use MarkdownSupport\Tests\Support\FakeAttachments;
 use PHPUnit\Framework\TestCase;
@@ -35,7 +36,7 @@ final class StoredHtmlTest extends TestCase
             $filtered = \Format::sanitize($filtered);
         }
 
-        self::assertSame($visibleText, trim(self::parse($filtered)->textContent));
+        self::assertSame($html, $filtered);
         self::assertSame($visibleText, trim(self::parse($html)->textContent));
     }
 
@@ -52,6 +53,10 @@ final class StoredHtmlTest extends TestCase
             'escaped tag in code' => ['`&lt;b&gt;`', '&lt;b&gt;'],
             'entities escaped several times' => ['`&amp;amp;lt; &#60; &#x3c;`', '&amp;amp;lt; &#60; &#x3c;'],
             'numeric entity as text' => ['&#60;img src=x&#62;', '<img src=x>'],
+            'numeric entities without a semicolon' => [
+                'a `&#60b` `&#x3Ci` `&#38lt;` &#60;u',
+                'a &#60b &#x3Ci &#38lt; <u',
+            ],
             'raw HTML' => ['a <script>alert(1)</script>', 'a <script>alert(1)</script>'],
             'comparison' => ['a < b && c > d', 'a < b && c > d'],
             'plain ampersand' => ['AT&T & more', 'AT&T & more'],
@@ -77,6 +82,7 @@ final class StoredHtmlTest extends TestCase
                 }
             }
             // Without osTicket's filter, only its decoding
+            $html = (string) preg_replace('~&#(x[0-9a-f]+|\d+)(?![0-9a-f;])~i', '&#$1;', $html);
             $html = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
             $html = (string) preg_replace('~&(?!\w+;)~', '&amp;', $html);
         }
@@ -93,6 +99,10 @@ final class StoredHtmlTest extends TestCase
             'quote escaped twice' => ['![&amp;quot; onerror=&amp;quot;alert(1)](https://example.org/a.png)'],
             'title' => ['[a](https://example.org/ "&quot; onmouseover=&quot;alert(1)")'],
             'tag in the alternative text' => ['![<b> &lt;svg/onload=alert(1)&gt;](https://example.org/a.png)'],
+            'numeric entities without a semicolon' => [
+                '![a &#34 onerror=alert(1) style=&#34color:red &#x22 b](https://example.org/a.png)',
+            ],
+            'numeric entity in a link target' => ['[a](https://example.org/?a=&#34onmouseover=&#x22alert(1))'],
             'link target' => ['[a](https://example.org/?a=&quot;onmouseover=&quot;alert(1))'],
         ];
     }
@@ -105,6 +115,78 @@ final class StoredHtmlTest extends TestCase
         $href = self::parse($html)->getElementsByTagName('a')->item(0)->getAttribute('href');
         self::assertSame($url, rawurldecode($href));
         self::assertSame($html, \Format::sanitize($html));
+    }
+
+    /**
+     * @dataProvider protectedAttributeProvider
+     */
+    public function testCharactersInAttributesAreReplaced(string $markdown, string $attribute): void
+    {
+        self::assertStringContainsString($attribute, StoredHtml::fromMarkdown($markdown));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function protectedAttributeProvider(): array
+    {
+        return [
+            'alternative text' => ['![a "b" <c>](https://e.org/a.png)', ' alt="a \'\'b\'\' ‹c›"'],
+            'title' => ['[a](https://e.org/ \'x "b" <c>\')', ' title="x \'\'b\'\' ‹c›"'],
+            'entity in the alternative text' => [
+                '![&quot; &#34](https://e.org/a.png)',
+                " alt=\"&amp;\u{2060}quot; &amp;\u{2060}#34\"",
+            ],
+            'image address' => ['![a](https://e.org/?a="<b>)', ' src="https://e.org/?a=%22%3Cb%3E"'],
+            'link address' => ['[a](https://e.org/?a="<b>&lt;)', ' href="https://e.org/?a=%22%3Cb%3E&amp;lt%3B"'],
+            'numeric entity in an address' => ['[a](https://e.org/?a=1&#34b)', ' href="https://e.org/?a=1#34b"'],
+            'fragment after an empty parameter' => ['[a](https://e.org/?a=1&#top)', ' href="https://e.org/?a=1#top"'],
+        ];
+    }
+
+    /**
+     * The second layer after Parsedown, which allows this address
+     */
+    public function testHtmlIsFilteredByOsTicket(): void
+    {
+        self::assertStringContainsString('href="data:', MarkdownRenderer::render('[x](data:image/png;base64,AAAA)'));
+        self::assertDoesNotMatchRegularExpression(
+            '~href="data:~',
+            StoredHtml::fromMarkdown('[x](data:image/png;base64,AAAA)')
+        );
+    }
+
+    /**
+     * osTicket 1.18.0-1.18.4 replaces a reference in quotes anywhere in the HTML
+     *
+     * @dataProvider referenceProvider
+     */
+    public function testReferencesInTheTextAreNoFiles(string $markdown): void
+    {
+        $html = StoredHtml::fromMarkdown(str_replace('KEY', self::KEY, $markdown));
+        for ($i = 0; $i < 5; $i++) {
+            self::assertDoesNotMatchRegularExpression('/("|&quot;)cid:[\w.-]{32}("|&quot;)/', $html);
+            $html = \Format::sanitize($html);
+        }
+    }
+
+    /**
+     * @return array<int, array{string}>
+     */
+    public static function referenceProvider(): array
+    {
+        return [
+            ['see "cid:KEY" here'],
+            ['`"cid:KEY"`'],
+            ['see &quot;cid:KEY&quot; here'],
+            ['![cid:KEY](https://example.org/a.png)'],
+            ['[a](https://example.org/ "cid:KEY")'],
+            ['[a](cid:KEY)'],
+            ['![a](cid:KEY)'],
+            ['`src="/file.php?key=KEY"`'],
+            ['src=&quot;/file.php?key=KEY&quot;'],
+            ['src="/a*b*/file.php?key=KEY"'],
+        ];
     }
 
     public function testUploadedImagesStayReferences(): void

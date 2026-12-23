@@ -168,14 +168,19 @@ class MarkdownPlugin extends Plugin
      */
     private function migrateEntries(): void
     {
-        $this->isMigrated = $this->sources->isMigrated();
-        if ($this->isMigrated) {
+        if ($this->sources->isMigrated()) {
+            // An earlier version was installed again and can have saved entries in its format
+            $this->isMigrated = !$this->corePatcher->isPatched();
+            if (!$this->isMigrated) {
+                $this->corePatcher->extendThreadEntryTypes();
+                $this->registerMarkdownBodyClass();
+            }
             return;
         }
 
         // Without Parsedown, the entries wait for the dependencies
         $this->isMigrated = self::hasDependencies()
-            ? (new EntryMigration($this->sources, $this->entryStorage))->run()
+            ? (new EntryMigration($this->sources, $this->entryStorage))->run(EditDialog::getEntryId())
             : $this->sources->finishMigration();
 
         $this->isMigrated ? $this->corePatcher->removePatch() : $this->extendCoreClasses();
@@ -264,8 +269,15 @@ class MarkdownPlugin extends Plugin
         // Load MarkdownThreadEntryBody class
         $this->registerMarkdownBodyClass();
 
-        // Patch class.thread.php for fromFormattedText() support
-        $this->corePatcher->patchFromFormattedText();
+        // Patch class.thread.php for fromFormattedText() support, but not after another request
+        // has finished the migration and removed the case. A migration ends in less than 5 seconds.
+        $isLocked = $this->sources->lock(5);
+        if (!$this->sources->isMigrated()) {
+            $this->corePatcher->patchFromFormattedText();
+        }
+        if ($isLocked) {
+            $this->sources->unlock();
+        }
     }
 
     /**
@@ -336,6 +348,17 @@ class MarkdownPlugin extends Plugin
      */
     private function preprocessMarkdownPost(): void
     {
+        $entryId = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' ? EditDialog::getEntryId() : null;
+        if ($entryId !== null) {
+            if (!$this->isMigrated && (new EntryMigration($this->sources, $this->entryStorage))->isPending($entryId)) {
+                // osTicket renders the source, see ThreadEntryHandler::keepSourceOfEditedEntry()
+                unset($_POST['format']);
+            } elseif (!isset($_POST['format']) && $this->sources->find($entryId) !== null) {
+                // Dialogs opened before the migration contain the source, but not its format
+                $_POST['format'] = ['body' => 'markdown'];
+            }
+        }
+
         $this->postProcessor->preProcess();
     }
 
@@ -496,6 +519,17 @@ class MarkdownPlugin extends Plugin
      */
     public function onCron(): void
     {
+        if (!$this->sources->isMigrated()) {
+            return;
+        }
+
+        // An earlier version was installed again, or a request was still running during the update
+        if ($this->sources->hasUnmigratedEntries()) {
+            $this->sources->setMigrated(false);
+            return;
+        }
+
+        $this->corePatcher->removePatch();
         $this->sources->removeOrphans();
     }
 

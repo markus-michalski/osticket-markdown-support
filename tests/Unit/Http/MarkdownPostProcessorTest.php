@@ -387,17 +387,19 @@ final class MarkdownPostProcessorTest extends TestCase
         $inFile = str_repeat('`<b>` ', 3000);
         $cutOff = '**' . str_repeat('ä', 32700) . '** ' . str_repeat('&', 40);
 
-        $cases = ['empty' => $inFile, 'from file' => $inFile, 'cut' => $cutOff];
+        // osTicket removes some symbols before it saves the text
+        $cases = ['empty' => $inFile, 'from file' => '© ' . $inFile, 'cut' => '© ' . $cutOff];
         foreach ($cases as $case => $markdown) {
             FakeDatabase::reset();
             $processor = new MarkdownPostProcessor();
             $_POST = ['format' => ['note' => 'markdown'], 'note' => $markdown];
             $processor->preProcess();
+            $saved = \Format::strip_emoticons($_POST['note']);
             $processor->recordEntry(1, 'N', 'Ticket assigned');
             $processor->recordEntry(2, 'N', [
                 'empty' => '',
-                'from file' => $_POST['note'] . ' ... (truncated)',
-                'cut' => mb_strcut($_POST['note'], 0, 65535, 'UTF-8'),
+                'from file' => $saved . ' ... (truncated)',
+                'cut' => mb_strcut($saved, 0, 65535, 'UTF-8'),
             ][$case]);
             $processor->saveSources();
 

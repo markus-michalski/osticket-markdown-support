@@ -47,6 +47,60 @@ jobs:
         # Fails if the run is cut short: a call to exit() in tested code ends PHPUnit with exit code 0
         run: composer test:ci
 
+  osticket:
+    name: Tests with osTicket ${{ matrix.osticket.version }}
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        osticket:
+          - version: '1.18.0'
+            commit: 724de4563e736cdde7c2e2dabe839b232eb5438f
+          - version: '1.18.5'
+            commit: c0cb19a46003b4891ee56e54bb01b0ae83a2938d
+
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: '1'
+          MARIADB_DATABASE: osticket
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Checkout osTicket
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: osTicket/osTicket
+          ref: ${{ matrix.osticket.commit }}
+          path: build/osticket
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.2'
+          extensions: mbstring, mysqli, dom, intl
+          coverage: none
+
+      - name: Install Composer Dependencies
+        run: composer install --prefer-dist --no-progress
+
+      - name: Run Tests with osTicket's HTML Filter and Database Functions
+        env:
+          OSTICKET_DIR: build/osticket
+          DB_HOST: 127.0.0.1
+          DB_USER: root
+          DB_PASSWORD: ''
+          DB_NAME: osticket
+        run: composer test:osticket
+
   code-style:
     name: Code Style (PSR-12)
     runs-on: ubuntu-latest

@@ -14,6 +14,9 @@ final class EntryMigration
 {
     private const BATCH_SIZE = 100;
 
+    /** One entry must not block the others, but the database can also be the reason */
+    private const MAX_FAILURES = 10;
+
     /**
      * With more time, MarkdownRenderer would run out of its budget per request and show
      * slow entries as plain text, which would then be stored
@@ -28,85 +31,101 @@ final class EntryMigration
     }
 
     /**
+     * @param int|null $firstId Entry that this request needs, it does not wait for the others
      * @return bool Whether no entry is left
      */
-    public function run(): bool
+    public function run(?int $firstId = null): bool
     {
         if ($this->sources->isMigrated()) {
             return true;
         }
 
-        $entries = $this->findEntries(0);
-        if (!$this->sources->createTable() || $entries === null) {
-            return false;
-        }
-
-        if ($entries !== [] && !$this->migrateLocked($entries)) {
-            return false;
-        }
-        $this->sources->setMigrated();
-
-        return true;
-    }
-
-    /**
-     * @param array<int, string> $entries
-     */
-    private function migrateLocked(array $entries): bool
-    {
         // Submitted Markdown needs the rendering time itself
-        if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' || !$this->lock()) {
+        if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+            return $this->sources->finishMigration();
+        }
+
+        if ($firstId !== null && $this->sources->createTable()) {
+            foreach ($this->findEntries(' AND id = ' . db_input((string) $firstId)) ?? [] as $id => $source) {
+                $this->migrateEntry($id, $source);
+            }
+        }
+
+        if (!$this->sources->lock()) {
             return false;
         }
 
         try {
-            return $this->migrate($entries);
+            // Another request can have finished the migration since the first check
+            return $this->sources->isMigrated()
+                || ($this->sources->createTable() && $this->migrateAll() && $this->sources->setMigrated(true));
         } finally {
-            db_query('SELECT RELEASE_LOCK(' . $this->getLockName() . ')');
+            $this->sources->unlock();
         }
     }
 
     /**
-     * @param array<int, string> $entries
+     * Whether the entry still has the format "markdown"
      */
-    private function migrate(array $entries): bool
+    public function isPending(int $entryId): bool
+    {
+        return (bool) $this->findEntries(' AND id = ' . db_input((string) $entryId));
+    }
+
+    private function migrateAll(): bool
     {
         $start = microtime(true);
-        while ($entries !== []) {
-            foreach ($entries as $id => $source) {
-                if (!$this->migrateEntry($id, $source) || microtime(true) - $start >= $this->maxSeconds) {
-                    return false;
-                }
-            }
-
-            $entries = $this->findEntries((int) array_key_last($entries));
+        $lastId = 0;
+        $failures = 0;
+        do {
+            $entries = $this->findEntries(' AND id > ' . db_input((string) $lastId)
+                . ' ORDER BY id LIMIT ' . self::BATCH_SIZE);
             if ($entries === null) {
                 return false;
             }
-        }
 
-        return true;
-    }
+            foreach ($entries as $id => $source) {
+                $lastId = $id;
+                if (!$this->migrateEntry($id, $source) && ++$failures >= self::MAX_FAILURES) {
+                    return false;
+                }
+                if (microtime(true) - $start >= $this->maxSeconds) {
+                    return false;
+                }
+            }
+        } while ($entries !== []);
 
-    private function migrateEntry(int $id, string $source): bool
-    {
-        // osTicket keeps very long texts in a file. Their HTML was never filtered for this format.
-        $html = $source === '' ? null : $this->storage->render($id, $source);
-
-        return $html === null
-            ? $this->storage->storeText($id, $source)
-            : $this->storage->storeHtml($id, $html, $source);
+        return $failures === 0;
     }
 
     /**
+     * The migration runs on each page, so an entry must not stop osTicket
+     */
+    private function migrateEntry(int $id, string $source): bool
+    {
+        try {
+            // osTicket keeps very long texts in a file. Their HTML was never filtered for this format.
+            $html = $source === '' ? null : $this->storage->render($id, $source);
+
+            return $html === null
+                ? $this->storage->storeText($id, $source)
+                : $this->storage->storeHtml($id, $html, $source);
+        } catch (\Throwable $e) {
+            error_log(sprintf('[Markdown-Support] Failed to migrate entry %d: %s', $id, $e->getMessage()));
+            return false;
+        }
+    }
+
+    /**
+     * @param string $condition SQL that follows the condition for the format
      * @return array<int, string>|null Source per entry ID, null if the query failed
      */
-    private function findEntries(int $afterId): ?array
+    private function findEntries(string $condition): ?array
     {
         $result = db_query('SELECT id, body FROM ' . THREAD_ENTRY_TABLE
-            . ' WHERE format = ' . db_input('markdown') . ' AND id > ' . db_input((string) $afterId)
-            . ' ORDER BY id LIMIT ' . self::BATCH_SIZE);
+            . ' WHERE format = ' . db_input('markdown') . $condition, false);
         if (!$result) {
+            error_log('[Markdown-Support] Failed to read the entries that are not migrated yet');
             return null;
         }
 
@@ -116,21 +135,5 @@ final class EntryMigration
         }
 
         return $entries;
-    }
-
-    private function lock(): bool
-    {
-        $result = db_query('SELECT GET_LOCK(' . $this->getLockName() . ', 0) AS locked');
-        $row = $result ? db_fetch_array($result) : null;
-
-        return (int) ($row['locked'] ?? 0) === 1;
-    }
-
-    /**
-     * Locks apply to the whole database server
-     */
-    private function getLockName(): string
-    {
-        return db_input('markdown-' . md5((defined('DBNAME') ? DBNAME : '') . THREAD_ENTRY_TABLE));
     }
 }

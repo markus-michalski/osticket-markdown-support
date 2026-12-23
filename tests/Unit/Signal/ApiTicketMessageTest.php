@@ -325,6 +325,13 @@ final class ApiTicketMessageTest extends TestCase
         self::assertSame([], FakeDatabase::$sources);
     }
 
+    public function testImagesOfOtherEntriesAreLeftOut(): void
+    {
+        $this->createTicket('![a](/file.php?key=' . str_repeat('c', 32) . ') **b**', ['format' => 'markdown']);
+
+        self::assertStringContainsString('src=""', FakeDatabase::$updates[1]['body']);
+    }
+
     private static function assertStored(string $source): void
     {
         self::assertSame(

@@ -177,9 +177,13 @@ final class MarkdownPostProcessor
             return TextFingerprint::matches($html, $savedBody);
         }
 
-        // The cut can also remove an incomplete character
+        // osTicket removes emoji and some symbols such as ©, the cut can remove an incomplete character
         return ($savedBody === '' && self::isSavedInFile($html))
-            || strncmp($html, $savedBody, StoredHtml::MAX_BYTES - 3) === 0;
+            || strncmp(
+                (string) \Format::strip_emoticons($html),
+                (string) \Format::strip_emoticons($savedBody),
+                StoredHtml::MAX_BYTES - 3
+            ) === 0;
     }
 
     private static function isSavedInFile(string $html): bool

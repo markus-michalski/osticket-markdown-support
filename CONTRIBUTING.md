@@ -26,15 +26,15 @@ Some files are also loaded on older PHP versions and have to run with PHP 7.4: `
 
 ## Architecture
 
-The plugin extends osTicket at runtime (signals, output buffering) and changes no core file. Entries are stored as HTML, their Markdown source in a table of the plugin. `CorePatcher` is only used until the entries of versions up to 2.3.0 are migrated; until then, osTicket cannot show them without the added case in `include/class.thread.php`.
+The plugin extends osTicket at runtime (signals, output buffering) and changes no core file. Entries are stored as HTML, their Markdown source in a table of the plugin. `CorePatcher` is only used until the entries of versions up to 2.3.0 are migrated; until then, osTicket cannot show them without the format in `ThreadEntryBody::$types` (added by reflection) and the case in `include/class.thread.php`.
 
 ```
 plugin.php                  # Plugin metadata
 class.MarkdownPlugin.php    # Main plugin class
 config.php                  # Configuration form
 MarkdownDetector.php        # Markdown detection
-markdown-body.php           # Thread entry body class
-markdown-body-fallback.php  # Replacement if dependencies are missing
+markdown-body.php           # Shows entries that are not migrated yet
+markdown-body-fallback.php  # Replacement for it if dependencies are missing
 src/                        # Service classes (namespace MarkdownSupport\)
 css/                        # Editor stylesheet
 js/src/                     # Editor sources
@@ -63,6 +63,8 @@ vendor/bin/phpunit tests/Unit/MarkdownDetectorTest.php
 ```
 
 `composer test:ci` exits with an error if the run is cut short, for example by `exit` in tested code; `composer test` does not.
+
+`composer test:osticket` runs tests with the source code of a real osTicket and a database, see [tests/README.md](tests/README.md).
 
 ```bash
 # JavaScript tests

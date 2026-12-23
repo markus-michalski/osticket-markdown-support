@@ -43,6 +43,85 @@ final class MarkdownSourcesTest extends TestCase
         self::assertSame('done  now ª °', $this->sources->find(3));
     }
 
+    public function testInvalidBytesDoNotCutTheSourceOff(): void
+    {
+        $this->sources->save(3, "a \xFF b \u{1F600}");
+
+        self::assertSame("a \u{FFFD} b ", $this->sources->find(3));
+    }
+
+    /**
+     * Its text would be saved in the wrong format
+     */
+    public function testSourceOfAnEntryInAnotherFormatIsNotFound(): void
+    {
+        $this->sources->save(3, 'a');
+        FakeDatabase::$textEntries = [3];
+
+        self::assertNull($this->sources->find(3));
+    }
+
+    /**
+     * The key is unique: two requests can finish the migration at the same time
+     */
+    public function testMigrationCanBeFinishedTwiceAndReopened(): void
+    {
+        $this->sources->setMigrated(true);
+        $this->sources->setMigrated(true);
+        self::assertTrue($this->sources->isMigrated());
+
+        $this->sources->setMigrated(false);
+        self::assertFalse($this->sources->isMigrated());
+    }
+
+    /**
+     * @testWith ["/^SELECT id FROM/"]
+     *           ["/^CREATE/"]
+     */
+    public function testMigrationIsNotFinishedIfAQueryFails(string $pattern): void
+    {
+        FakeDatabase::$failPattern = $pattern;
+        $log = ini_set('error_log', '/dev/null');
+        try {
+            self::assertFalse($this->sources->finishMigration());
+        } finally {
+            ini_set('error_log', (string) $log);
+        }
+
+        self::assertFalse($this->sources->isMigrated());
+    }
+
+    /**
+     * osTicket reports failed queries by email, without the table on each request
+     */
+    public function testMissingTableIsNotReportedToTheAdmin(): void
+    {
+        FakeDatabase::$sources = null;
+        FakeDatabase::$failPattern = '/^CREATE/';
+        $log = ini_set('error_log', '/dev/null');
+        try {
+            $this->sources->createTable();
+            $this->sources->save(3, 'a');
+            $this->sources->find(3);
+            $this->sources->removeOrphans();
+        } finally {
+            ini_set('error_log', (string) $log);
+        }
+
+        self::assertSame([], FakeDatabase::$reported);
+    }
+
+    public function testTableHasOneRowPerEntryAndSpaceForLongSources(): void
+    {
+        $this->sources->createTable();
+
+        self::assertSame(
+            'CREATE TABLE IF NOT EXISTS ost_markdown_source (entry_id int(11) unsigned NOT NULL, '
+                . 'source mediumtext NOT NULL, PRIMARY KEY (entry_id)) DEFAULT CHARSET=utf8',
+            FakeDatabase::$log[0]
+        );
+    }
+
     public function testFailedQueryFindsNoSource(): void
     {
         FakeDatabase::$fail = true;
@@ -63,7 +142,7 @@ final class MarkdownSourcesTest extends TestCase
 
     public function testNothingRemainsAfterDeletingThePlugin(): void
     {
-        $this->sources->setMigrated();
+        $this->sources->setMigrated(true);
         self::assertTrue($this->sources->isMigrated());
 
         $this->sources->drop();

@@ -215,6 +215,54 @@ final class ThreadEntryHandlerTest extends TestCase
     }
 
     /**
+     * The API Endpoints plugin sets both only while it creates the note
+     */
+    public function testNoteOfAnotherPluginIsConvertedFromItsText(): void
+    {
+        $_POST = ['format' => 'markdown', 'note' => "**a** `<b>`\n\n- c\n- d"];
+
+        $this->process([
+            new FakeThreadEntry(1, 'N', '<strong>Jane</strong> assigned this'),
+            new FakeThreadEntry(2, 'N', '**a** `<b>` - c - d</b>'),
+        ]);
+
+        self::assertSame([2 => $_POST['note']], FakeDatabase::$sources);
+        self::assertSame(
+            [2 => ['body' => StoredHtml::fromMarkdown($_POST['note']), 'format' => 'html']],
+            FakeDatabase::$updates
+        );
+    }
+
+    /**
+     * @testWith [{"format": "markdown", "note": ""}]
+     *           [{"format": "markdown"}]
+     *           [{"format": "markdown", "note": ["a"]}]
+     */
+    public function testSystemNoteIsNotConvertedWithoutText(array $post): void
+    {
+        $_POST = $post;
+
+        $this->process([new FakeThreadEntry(4, 'N', '<strong>Jane</strong> assigned this')]);
+
+        self::assertSame([], FakeDatabase::$updates);
+        self::assertSame([], FakeDatabase::$sources);
+    }
+
+    /**
+     * The entry in memory still contains the HTML of the edited one
+     */
+    public function testEntryThatIsNotMigratedYetIsLeftToTheMigration(): void
+    {
+        ConfigCache::getInstance()->set('auto_convert_to_markdown', true);
+        $_POST = ['body' => "# T\n\n- a\n- b"];
+
+        $this->process([new FakeThreadEntry(1, 'N', "# T\n\n- a\n- b", 'markdown')]);
+
+        self::assertSame([1 => ['body' => $_POST['body']]], FakeDatabase::$updates);
+        self::assertSame([], FakeDatabase::$sources);
+    }
+
+    /**
      * For example the message of a new ticket with an internal note
      */
     public function testFieldsWithoutEntryTypeAreFoundByTheirText(): void

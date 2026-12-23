@@ -77,6 +77,17 @@ final class CorePatcher
     }
 
     /**
+     * Whether the installed class.thread.php contains the added case
+     */
+    public function isPatched(): bool
+    {
+        $threadFile = $this->includeDir . '/class.thread.php';
+
+        return file_exists($threadFile)
+            && strpos((string) file_get_contents($threadFile), "case 'markdown':") !== false;
+    }
+
+    /**
      * Patch ThreadEntryBody::fromFormattedText() to support 'markdown' format
      *
      * This adds a case statement to handle 'markdown' format in the factory method.

@@ -100,6 +100,11 @@ final class ThreadEntryHandler
      */
     public function onThreadEntryCreated(object $entry): void
     {
+        // An edited entry that is not migrated yet, see keepSourceOfEditedEntry()
+        if ($this->getEntryFormat($entry) === 'markdown') {
+            return;
+        }
+
         // Its source is saved at the end of the request
         $this->forwardEntryToPostProcessor($entry);
 
@@ -117,13 +122,35 @@ final class ThreadEntryHandler
         $format = $this->detectFormat($entry);
 
         if ($format === 'markdown') {
-            $this->storeAsMarkdown($entry, $this->getEntryBody($entry));
+            $source = $this->getSubmittedSource($entry);
+            if ($source !== null) {
+                $this->storeAsMarkdown($entry, $source);
+            }
         } elseif ($format !== null) {
             $this->updateEntryFormat($entry, $format);
         }
 
         // Auto-convert to Markdown if enabled
         $this->autoConvertToMarkdown($entry);
+    }
+
+    /**
+     * Get the Markdown of an entry whose format was submitted as "markdown"
+     *
+     * A single format applies to the whole request, also to notes that osTicket adds itself.
+     */
+    private function getSubmittedSource(object $entry): ?string
+    {
+        $text = $_POST[SubmittedFormats::FIELD_BY_TYPE[$this->getEntryType($entry)] ?? ''] ?? null;
+        $body = $this->getEntryBody($entry);
+        if (
+            is_string($text) && $text !== ''
+            && (TextFingerprint::matches($text, $body) || TextFingerprint::matches(\Format::sanitize($text), $body))
+        ) {
+            return $text;
+        }
+
+        return $this->getEntryFormat($entry) === 'html' ? null : $body;
     }
 
     private function isApiMessage(object $entry): bool

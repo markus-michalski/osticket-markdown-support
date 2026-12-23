@@ -14,8 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A security policy (`.github/SECURITY.md`) describes how to report a vulnerability privately
 
 ### Changed
-- **Breaking:** Markdown entries are stored as HTML, and their Markdown source in the table `<prefix>markdown_source` of the plugin. The plugin no longer changes `include/class.thread.php`; other code that looks for entries with the format `markdown` no longer finds any. Back up the database before the update:
-  - Existing Markdown entries are migrated during the first page views after the update, for at most about 2 seconds each. After that, the case that earlier versions added to `class.thread.php` is removed
+- **Breaking:** Markdown entries are stored as HTML, and their Markdown source in the table `<prefix>markdown_source` of the plugin. The plugin no longer changes `include/class.thread.php`; other code that looks for entries with the format `markdown` no longer finds any, and the API Endpoints plugin returns these entries as HTML. Earlier versions of the plugin cannot reverse the migration, so back up the database before the update:
+  - Existing Markdown entries are migrated during the first page views after the update, usually for about 2 seconds each. After that, the case that earlier versions added to `class.thread.php` is removed
   - Existing entries that are too long as HTML (more than 65,535 bytes) become text entries and show their Markdown source
   - Emoji and other characters that osTicket's database connection does not support are left out of the source, as osTicket already does with the text
   - In image descriptions, link titles and other attributes, `"`, `<` and `>` are replaced by similar characters
@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Embedded videos become links when switching from HTML to Markdown; so far they were removed
 - CI fails when the PHPUnit run is cut short, for example by `exit` in tested code
 - CI checks the PHP code style (PSR-12)
+- CI checks the stored HTML and the database queries with the code of osTicket 1.18.0 and 1.18.5
 - The README is limited to installation and updates; configuration, usage and troubleshooting are in the [documentation](https://faq.markus-michalski.net/en/osticket/markdown-support)
 - CI uses GitHub Actions pinned to commit SHAs, and Dependabot keeps them up to date
 - Markdown auto-detection needs a clearer signal, also in web forms: lists need at least two items of the same level (nested items and indented lines can be between them), a heading with a single `#` needs a blank line or the end of the text after it, and italic text, inline code, quotes or horizontal rules alone are no longer enough

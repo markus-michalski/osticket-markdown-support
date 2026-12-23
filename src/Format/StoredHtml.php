@@ -21,7 +21,13 @@ final class StoredHtml
 
     private const TAG_OR_TEXT = '~(<[a-z/](?:[^<>"]++|"[^"]*+")*+>)|[^<]++|<~i';
     private const ATTRIBUTE = '~(\s([\w-]++)=")([^"]*+)"~';
-    private const ENTITY = '~&(?=#?\w++;)~';
+    /** Browsers and osTicket also decode numeric entities without a semicolon */
+    private const ENTITY = '~&(?=#\d|#x[0-9a-f]|\w++;)~i';
+    /**
+     * Before 1.18.5, osTicket also replaces these references outside of images. It creates them
+     * from each src="file.php?key=...", also in the text.
+     */
+    private const FILE_REFERENCE = '~\bcid:(?=[\w.-]{32})~i';
 
     /**
      * HTML for a new entry, osTicket attaches the uploaded images when it saves it
@@ -69,8 +75,8 @@ final class StoredHtml
         $text = htmlspecialchars(self::decode($text), ENT_NOQUOTES, 'UTF-8');
 
         return (string) preg_replace(
-            ['~&lt;(?=[a-z/!?])~i', '~&amp;(?=#?\w++;)~'],
-            ['<span>&lt;</span>', '<span>&amp;</span>'],
+            ['~&lt;(?=[a-z/!?])~i', '~&amp;(?=#\d|#x[0-9a-f]|\w++;)~i', self::FILE_REFERENCE, '~src="~'],
+            ['<span>&lt;</span>', '<span>&amp;</span>', '<span>cid:</span>', 'src=<span>"</span>'],
             $text
         );
     }
@@ -84,11 +90,12 @@ final class StoredHtml
             $value = self::decode($match[3]);
             if (in_array(strtolower($match[2]), ['href', 'src'], true)) {
                 $value = strtr($value, ['"' => '%22', '<' => '%3C', '>' => '%3E']);
-                $value = preg_replace('~(&#?\w++);~', '$1%3B', $value);
+                // An "&" before the fragment separates nothing
+                $value = preg_replace(['~&++(?=#)~', '~(&\w++);~'], ['', '$1%3B'], $value);
             } else {
                 $value = strtr($value, ['"' => "''", '<' => '‹', '>' => '›']);
                 // An invisible character that does not allow a line break
-                $value = preg_replace(self::ENTITY, "&\u{2060}", $value);
+                $value = preg_replace([self::ENTITY, self::FILE_REFERENCE], ["&\u{2060}", "$0\u{2060}"], $value);
             }
 
             return $match[1] . htmlspecialchars((string) $value, ENT_COMPAT, 'UTF-8') . '"';

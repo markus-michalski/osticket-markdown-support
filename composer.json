@@ -43,6 +43,7 @@
     "test:unit": "phpunit --testsuite=Unit",
     "test:security": "phpunit --testsuite=Security --colors=always",
     "test:integration": "phpunit --testsuite=Integration",
+    "test:osticket": "phpunit -c phpunit-osticket.xml.dist",
     "test:coverage": "phpunit --coverage-html coverage/",
     "test:coverage-text": "phpunit --coverage-text",
     "cs": "phpcs",
