@@ -191,6 +191,39 @@ final class EntryMigrationTest extends TestCase
         self::assertTrue($this->migrate());
     }
 
+    /**
+     * Slow entries that cannot be saved must not use up the time of each request
+     */
+    public function testNextRequestContinuesAfterTheLastEntryIfTheTimeIsUp(): void
+    {
+        FakeDatabase::$markdownEntries = [1 => 'a', 2 => 'b'];
+        FakeDatabase::$failPattern = '/^UPDATE.* WHERE id = "1"$/s';
+
+        self::captureLog(function (): void {
+            $this->migrate(0.0);
+            $this->migrate(0.0);
+        });
+
+        self::assertSame([1 => 'a'], FakeDatabase::$markdownEntries);
+    }
+
+    /**
+     * Without the answer, entries can be left that osTicket cannot show
+     */
+    public function testMigrationStaysOpenIfItIsUnknownWhetherEntriesAreLeft(): void
+    {
+        FakeDatabase::$markdownEntries = [1 => 'a'];
+        FakeDatabase::$failPattern = '/^(UPDATE|SELECT id FROM)/';
+
+        $log = self::captureLog(function (): void {
+            self::assertFalse($this->migrate());
+        });
+
+        self::assertFalse($this->sources->isMigrated());
+        self::assertSame([], FakeDatabase::$reported);
+        self::assertStringContainsString('Failed to look for entries that are not migrated yet: Reason', $log);
+    }
+
     public function testSingleFailuresDoNotStopTheRequest(): void
     {
         FakeDatabase::$markdownEntries = array_fill(1, 40, 'a');

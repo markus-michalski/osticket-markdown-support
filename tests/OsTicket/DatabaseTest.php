@@ -152,16 +152,11 @@ final class DatabaseTest extends TestCase
         self::assertTrue($this->sources->isMigrated());
     }
 
-    public function testNewEntriesInTheOldFormatAreFound(): void
+    public function testTimeOfTheCheckIsSaved(): void
     {
-        self::assertFalse($this->sources->findNewUnmigratedEntries());
-        self::addEntry(5, 'a', 'html');
-        self::assertFalse($this->sources->findNewUnmigratedEntries());
-        self::addEntry(6, 'a', 'markdown');
-        self::assertTrue($this->sources->findNewUnmigratedEntries());
-
-        self::assertTrue($this->migrate());
-        self::assertFalse($this->sources->findNewUnmigratedEntries());
+        self::assertTrue($this->sources->isCheckDue());
+        $this->sources->setChecked();
+        self::assertFalse($this->sources->isCheckDue());
     }
 
     public function testNothingRemainsAfterDeletingThePlugin(): void

@@ -269,18 +269,14 @@ class MarkdownPlugin extends Plugin
         // Load MarkdownThreadEntryBody class
         $this->registerMarkdownBodyClass();
 
-        // Patch class.thread.php for fromFormattedText() support. Earlier versions have already done
-        // that, so the lock is rarely needed: another request can finish the migration and remove
-        // the case at the same time. A migration ends in less than 5 seconds.
-        if ($this->corePatcher->isPatched()) {
-            return;
-        }
-        $isLocked = $this->sources->lock(5);
-        if (!$this->sources->isMigrated()) {
+        // Patch class.thread.php for fromFormattedText() support
+        if (!$this->corePatcher->isPatched()) {
             $this->corePatcher->patchFromFormattedText();
-        }
-        if ($isLocked) {
-            $this->sources->unlock();
+
+            // Another request can have finished the migration and removed the case in the meantime
+            if ($this->sources->isMigrated()) {
+                $this->corePatcher->removePatch();
+            }
         }
     }
 
@@ -528,16 +524,20 @@ class MarkdownPlugin extends Plugin
         }
 
         // An earlier version was installed again, or a request was still running during the update
-        $hasEntries = $this->sources->findNewUnmigratedEntries();
-        if ($hasEntries) {
-            $this->sources->setMigrated(false);
-        }
-        // The case is also needed if the query failed
-        if ($hasEntries !== false) {
-            return;
+        if ($this->sources->isCheckDue()) {
+            $hasEntries = $this->sources->hasUnmigratedEntries();
+            if ($hasEntries) {
+                $this->sources->setMigrated(false);
+            }
+            // The case is also needed if the query failed
+            if ($hasEntries !== false) {
+                return;
+            }
+
+            $this->sources->setChecked();
+            $this->corePatcher->removePatch();
         }
 
-        $this->corePatcher->removePatch();
         $this->sources->removeOrphans();
     }
 

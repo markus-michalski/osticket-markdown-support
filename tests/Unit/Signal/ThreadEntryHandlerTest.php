@@ -234,6 +234,15 @@ final class ThreadEntryHandlerTest extends TestCase
         );
     }
 
+    public function testNoteOfAnotherPluginIsRecognizedAfterTheOsTicketFilter(): void
+    {
+        $_POST = ['format' => 'markdown', 'note' => '**a** <script>alert(1)</script> b'];
+
+        $this->process([new FakeThreadEntry(1, 'N', \Format::sanitize($_POST['note']))]);
+
+        self::assertSame([1 => $_POST['note']], FakeDatabase::$sources);
+    }
+
     /**
      * @testWith [{"format": "markdown", "note": ""}]
      *           [{"format": "markdown"}]

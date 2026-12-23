@@ -17,7 +17,8 @@ final class MarkdownSources
     private const CONFIG_NAMESPACE = 'plugin.markdown-support';
     private const MIGRATED = 'entries_migrated';
     private const POSITION = 'migration_position';
-    private const CHECKED = 'last_checked_entry';
+    private const LAST_CHECK = 'last_check';
+    private const CHECK_INTERVAL = 3600;
 
     /** @var string */
     private $table;
@@ -136,35 +137,27 @@ final class MarkdownSources
     }
 
     /**
-     * Like hasUnmigratedEntries(), but looks at each entry only once: for regular checks after
-     * the migration. The first one covers all entries, because a request that was running
-     * during the update can have changed one.
+     * Whether cron has to look for entries again that earlier versions have saved
+     *
+     * This reads all entries, because osTicket has no index on the format.
      */
-    public function findNewUnmigratedEntries(): ?bool
+    public function isCheckDue(): bool
     {
-        $result = db_query('SELECT MAX(id) AS id FROM ' . THREAD_ENTRY_TABLE, false);
-        $row = $result ? db_fetch_array($result) : null;
-        if (!$row) {
-            return null;
-        }
+        return abs(time() - $this->getState(self::LAST_CHECK)) >= self::CHECK_INTERVAL;
+    }
 
-        $hasEntries = $this->hasUnmigratedEntries(' AND id > ' . db_input((string) $this->getState(self::CHECKED)));
-        if ($hasEntries === false) {
-            $this->setState(self::CHECKED, (int) $row['id']);
-        }
-
-        return $hasEntries;
+    public function setChecked(): void
+    {
+        $this->setState(self::LAST_CHECK, time());
     }
 
     /**
      * Whether an entry has the format "markdown", null if the query failed
-     *
-     * @param string $condition SQL that follows the condition for the format
      */
-    public function hasUnmigratedEntries(string $condition = ''): ?bool
+    public function hasUnmigratedEntries(): ?bool
     {
         $result = db_query('SELECT id FROM ' . THREAD_ENTRY_TABLE
-            . ' WHERE format = ' . db_input('markdown') . $condition . ' LIMIT 1', false);
+            . ' WHERE format = ' . db_input('markdown') . ' LIMIT 1', false);
         if (!$result) {
             self::logFailedQuery('Failed to look for entries that are not migrated yet');
         }
@@ -187,13 +180,11 @@ final class MarkdownSources
     }
 
     /**
-     * Keep other requests from migrating entries or changing class.thread.php
-     *
-     * @param int $seconds Time to wait for the other request
+     * Keep other requests from migrating entries, false if one of them does it already
      */
-    public function lock(int $seconds = 0): bool
+    public function lock(): bool
     {
-        $result = db_query('SELECT GET_LOCK(' . $this->getLockName() . ', ' . $seconds . ') AS locked', false);
+        $result = db_query('SELECT GET_LOCK(' . $this->getLockName() . ', 0) AS locked', false);
         $row = $result ? db_fetch_array($result) : null;
 
         return (int) ($row['locked'] ?? 0) === 1;

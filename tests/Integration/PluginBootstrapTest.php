@@ -402,14 +402,16 @@ class PluginBootstrapTest extends TestCase
     }
 
     /**
-     * Another request finishes the migration just before this one adds the case
+     * Another request finishes the migration and removes the case while this one adds it
      */
-    public function testCaseIsNotAddedAgainAfterTheMigration(): void
+    public function testCaseIsNotLeftAfterTheMigrationOfAnotherRequest(): void
     {
-        self::keepUnmigratedEntry();
-        FakeDatabase::$onLock = static function (): void {
-            FakeDatabase::$markdownEntries = [];
-            \Config::$values['plugin.markdown-support']['entries_migrated'] = '1';
+        FakeDatabase::$markdownEntries = [99 => 'old'];
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        FakeDatabase::$afterQuery = static function (string $sql): void {
+            if (strpos($sql, 'SELECT id FROM') === 0) {
+                \Config::$values['plugin.markdown-support']['entries_migrated'] = '1';
+            }
         };
 
         $this->plugin->init();
@@ -418,44 +420,64 @@ class PluginBootstrapTest extends TestCase
     }
 
     /**
-     * The usual update: an earlier version has added the case, and many requests come at once
+     * Many requests can come at once, and each migration takes seconds
+     *
+     * @testWith [true, "GET"]
+     *           [false, "GET"]
+     *           [false, "POST"]
      */
-    public function testRequestsDoNotWaitForTheMigrationIfTheCaseExists(): void
+    public function testNoRequestWaitsForTheMigration(bool $isPatched, string $method): void
     {
         self::keepUnmigratedEntry();
-        (new \MarkdownSupport\Core\CorePatcher(INCLUDE_DIR))->patchFromFormattedText();
+        $_SERVER['REQUEST_METHOD'] = $method;
+        if ($isPatched) {
+            (new \MarkdownSupport\Core\CorePatcher(INCLUDE_DIR))->patchFromFormattedText();
+        }
 
         $this->plugin->init();
 
         $this->assertSame([], preg_grep('/GET_LOCK\(.*, [1-9]\d*\)/', FakeDatabase::$log));
-    }
-
-    public function testMissingCaseIsAddedWithTheLock(): void
-    {
-        FakeDatabase::$markdownEntries = [3 => 'a'];
-        $_SERVER['REQUEST_METHOD'] = 'POST';
-
-        $this->plugin->init();
-
-        $this->assertCount(1, preg_grep('/GET_LOCK\(.*, [1-9]\d*\)/', FakeDatabase::$log));
-        $this->assertSame(0, FakeDatabase::$heldLocks);
         $this->assertStringContainsString("case 'markdown':", file_get_contents(INCLUDE_DIR . 'class.thread.php'));
     }
 
     /**
      * Without the answer, entries can exist that need the case
      */
-    public function testCronKeepsTheCaseIfItsQueryFails(): void
+    public function testCronChecksAgainIfItsQueryFails(): void
     {
         $this->plugin->init();
         (new \MarkdownSupport\Core\CorePatcher(INCLUDE_DIR))->patchFromFormattedText();
+        FakeDatabase::$markdownEntries = [7 => 'a'];
         FakeDatabase::$failPattern = '/^SELECT id FROM/';
+        $sources = new \MarkdownSupport\Storage\MarkdownSources();
 
         self::captureLog(static function (): void {
             Signal::send('cron', null, []);
         });
-
         $this->assertStringContainsString("case 'markdown':", file_get_contents(INCLUDE_DIR . 'class.thread.php'));
+        $this->assertTrue($sources->isMigrated());
+
+        FakeDatabase::$failPattern = '';
+        Signal::send('cron', null, []);
+        $this->assertFalse($sources->isMigrated());
+    }
+
+    /**
+     * An earlier version saves an entry as HTML and changes its format at the end of the request
+     */
+    public function testEntryThatIsChangedAfterACheckIsFoundLater(): void
+    {
+        $this->plugin->init();
+        Signal::send('cron', null, []);
+        FakeDatabase::$markdownEntries = [7 => 'a'];
+        $sources = new \MarkdownSupport\Storage\MarkdownSources();
+
+        Signal::send('cron', null, []);
+        $this->assertTrue($sources->isMigrated());
+
+        \Config::$values['plugin.markdown-support']['last_check'] = (string) (time() - 3601);
+        Signal::send('cron', null, []);
+        $this->assertFalse($sources->isMigrated());
     }
 
     /**

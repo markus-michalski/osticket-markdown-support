@@ -107,7 +107,7 @@ final class MarkdownSourcesTest extends TestCase
             FakeDatabase::$fail = true;
             self::assertFalse($this->sources->setMigrated(true));
             self::assertFalse($this->sources->isMigrated());
-            self::assertNull($this->sources->findNewUnmigratedEntries());
+            self::assertNull($this->sources->hasUnmigratedEntries());
         } finally {
             ini_set('error_log', (string) $log);
         }
@@ -118,20 +118,20 @@ final class MarkdownSourcesTest extends TestCase
     /**
      * osTicket has no index on the format, and cron runs every few minutes
      */
-    public function testEachEntryIsCheckedOnlyOnceAfterTheMigration(): void
+    public function testEntriesAreCheckedOncePerHour(): void
     {
-        FakeDatabase::$lastEntryId = 50;
-        self::assertFalse($this->sources->findNewUnmigratedEntries());
-        self::assertStringContainsString('id > "0"', implode("\n", FakeDatabase::$log));
+        self::assertTrue($this->sources->isCheckDue());
 
-        FakeDatabase::$lastEntryId = 60;
-        FakeDatabase::$markdownEntries = [55 => 'a'];
-        FakeDatabase::$log = [];
-        self::assertTrue($this->sources->findNewUnmigratedEntries());
-        self::assertStringContainsString('id > "50"', implode("\n", FakeDatabase::$log));
+        $this->sources->setChecked();
+        self::assertFalse($this->sources->isCheckDue());
 
-        // Found until it is migrated
-        self::assertTrue($this->sources->findNewUnmigratedEntries());
+        $time = &\Config::$values['plugin.markdown-support']['last_check'];
+        $time = (string) (time() - 3601);
+        self::assertTrue($this->sources->isCheckDue());
+
+        // The clock of the server was wrong
+        $time = (string) (time() + 86400);
+        self::assertTrue($this->sources->isCheckDue());
     }
 
     public function testTableHasOneRowPerEntryAndSpaceForLongSources(): void
