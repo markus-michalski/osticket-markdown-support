@@ -61,9 +61,12 @@ jobs:
       - name: PHP Syntax Check
         # A syntax error here would stop osTicket before the plugin can report the PHP version
         run: |
-          for file in plugin.php config.php class.MarkdownPlugin.php markdown-body-fallback.php src/Core/CorePatcher.php src/File/AtomicFile.php; do
+          for file in plugin.php config.php class.MarkdownPlugin.php markdown-body-fallback.php src/Core/CorePatcher.php src/File/AtomicFile.php i18n/de/LC_MESSAGES/markdown-support.mo.php; do
             php -l "$file" || exit 1
           done
+
+      - name: Run the Plugin
+        run: php tests/bin/check-old-php.php
 
   javascript:
     name: JavaScript Tests

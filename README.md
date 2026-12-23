@@ -53,7 +53,7 @@ cd markdown-support
 composer install --no-dev
 ```
 
-The repository does not contain the `vendor/` folder, so the plugin stays inactive without `composer install` (the release ZIP already contains it). Run the command again after an update with `git pull` if the dependencies have changed.
+The repository does not contain the `vendor/` folder, so the plugin stays inactive without `composer install` (the release ZIP already contains it). Run the command again after each update with `git pull`.
 
 ### Step 2: Enable Plugin in osTicket
 
@@ -130,6 +130,8 @@ The `.htaccess` file in the plugin directory allows access to the editor's CSS a
 
 ### Upgrading from 2.3.0 or earlier
 
+Check the PHP version before the update: the plugin requires PHP 8.2 or newer and stays inactive on older versions. With an installation from Git, run `composer install --no-dev` after the update.
+
 The plugin deletes files that it no longer uses. If the web server has no permission to do this, delete them manually:
 
 - `api/markdown-preview.php`
@@ -154,6 +156,8 @@ tail -f /path/to/osticket/include/ost-errors.log
 Common issues:
 - `Parsedown.php not found` → Re-download plugin from releases
 - `ThreadEntryBody class not found` → osTicket version mismatch (requires 1.18.0–1.18.5)
+- `[Markdown-Support] PHP 8.2 or newer is required` (in the PHP error log) → Update PHP; until then the plugin stays inactive
+- `[Markdown-Support] Parsedown 1.8.0 or newer is required` (in the PHP error log) → Run `composer install --no-dev` in the plugin folder. If the path in the message belongs to another plugin, update that plugin
 - `[Markdown-Support] vendor/autoload.php not found` (in the PHP error log) → Run `composer install --no-dev` in the plugin folder or use the release ZIP
 
 ### Editor not appearing on "New Ticket" form

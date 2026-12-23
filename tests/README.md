@@ -36,6 +36,18 @@ composer test:unit
 composer test:integration
 ```
 
+### JavaScript-Tests
+
+Benötigt Node.js 22:
+
+```bash
+npm ci
+npm test
+
+# Nach Änderungen in js/src/: js/markdown-editor.js neu bauen und mit committen
+npm run build
+```
+
 ## 🔒 Security Tests (Critical!)
 
 Die **Security-Tests** sind die kritischsten Tests und prüfen die **2-Layer XSS Prevention**:
@@ -136,16 +148,13 @@ Die Test-Suite verwendet Mocks für alle osTicket-Abhängigkeiten:
 
 ```
 tests/
-├── bootstrap.php                       # Test Bootstrap
-├── Mocks/
-│   └── OsTicketMocks.php              # osTicket Mock Classes
-├── Unit/
-│   ├── Security/
-│   │   └── XSSPreventionTest.php      # 20 Security Tests
-│   ├── MarkdownRenderingTest.php      # 30 Rendering Tests
-│   └── EdgeCasesTest.php              # 27 Edge Case Tests
-└── Integration/
-    └── PluginBootstrapTest.php        # 24 Integration Tests
+├── bin/           # Skripte für die CI
+├── Integration/   # Plugin-Lifecycle, fehlende Abhängigkeiten
+├── js/            # Tests des Editors (Node.js)
+├── Mocks/         # osTicket Mock Classes
+├── Support/       # Hilfsklassen für Tests
+├── Unit/          # Unit Tests, Security Tests in Unit/Security/
+└── bootstrap.php  # Test Bootstrap
 ```
 
 ## 🎯 Code Coverage
@@ -215,18 +224,6 @@ vendor/bin/phpunit tests/Unit/Security/XSSPreventionTest.php
 # Nur bestimmte Test-Methode
 vendor/bin/phpunit --filter testParsedownEscapesInlineScriptTags
 ```
-
-## 📊 Test-Metriken
-
-```
-Security Tests:    20 Tests   84 Assertions   ✅ 100% Pass
-Unit Tests:        57 Tests  172 Assertions   ✅ 100% Pass
-Integration Tests: 24 Tests   40 Assertions   ✅ 100% Pass
-─────────────────────────────────────────────────────────
-TOTAL:            101 Tests  296 Assertions   ✅ 100% Pass
-```
-
-**Execution Time:** < 1 Sekunde (sehr schnell!)
 
 ## 🔗 Dokumentation
 

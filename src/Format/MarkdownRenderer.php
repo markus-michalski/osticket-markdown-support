@@ -16,6 +16,7 @@ final class MarkdownRenderer extends \Parsedown
     private const MAX_ATTRIBUTE_BYTES = 262144;
     private const MAX_DEPTH = 100;
     private const MAX_LINES = 50000; // Nested blocks count again on each level
+    private const MAX_INLINE_ELEMENTS = 20000; // Each one needs 1 to 2 KB of memory
     private const MAX_SECONDS = 1.0;
 
     /** Entries that take longer share a time budget per request */
@@ -27,6 +28,7 @@ final class MarkdownRenderer extends \Parsedown
     private int $depth = 0;
     private int $attributeBytes = 0;
     private int $lineCount = 0;
+    private int $inlineCount = 0;
     private float $deadline;
 
     public static function render(string $markdown): string
@@ -44,8 +46,7 @@ final class MarkdownRenderer extends \Parsedown
         );
 
         try {
-            // Parsedown would drop text that is not valid UTF-8
-            return $renderer->text(mb_scrub($markdown, 'UTF-8'));
+            return $renderer->text(self::replaceInvalidUtf8($markdown));
         } catch (RenderLimitException $e) {
             return self::asText($markdown);
         } finally {
@@ -54,6 +55,15 @@ final class MarkdownRenderer extends \Parsedown
                 self::$slowSeconds += $seconds;
             }
         }
+    }
+
+    /**
+     * Parsedown would drop text that is not valid UTF-8. osTicket also runs without the
+     * mbstring extension, but has no replacement for mb_scrub().
+     */
+    private static function replaceInvalidUtf8(string $text): string
+    {
+        return htmlspecialchars_decode(htmlspecialchars($text, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8'), ENT_NOQUOTES);
     }
 
     private static function asText(string $markdown): string
@@ -111,6 +121,9 @@ final class MarkdownRenderer extends \Parsedown
     protected function inlineText($text)
     {
         $this->checkTime();
+        if (++$this->inlineCount > self::MAX_INLINE_ELEMENTS) {
+            throw new RenderLimitException('Markdown contains too many inline elements');
+        }
 
         return parent::inlineText($text);
     }

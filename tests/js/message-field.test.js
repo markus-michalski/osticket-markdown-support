@@ -84,7 +84,12 @@ function upload(respond, inputs = '<input name="__CSRFToken__" value="t">') {
     const { $, window } = setup(`<form>${inputs}${message('data-draft-namespace="ticket.client"')}</form>`);
     globalThis.FormData = window.FormData;
     const requests = [];
-    $.ajax = (options) => { requests.push(options); respond?.(options); };
+    $.ajax = (options) => {
+        // The preview sends requests, too
+        if (!/draft/.test(options.url)) return;
+        requests.push(options);
+        respond?.(options);
+    };
     const editor = start($);
     const event = $.Event('drop', {
         originalEvent: { preventDefault() {}, stopPropagation() {}, dataTransfer: { files: ['a', 'b'].map(name => new window.File(['x'], `${name}.png`, { type: 'image/png' })) } }
@@ -393,14 +398,32 @@ for (const [name, wrap] of [
         assert.equal(editor.textarea.val(), '**a**');
         assert.equal(editor.textarea.data('markdownEditor'), editor);
     });
+
+    test(`an HTML editor that starts ${name} a field after switching back to Markdown is removed`, async () => {
+        const { $ } = setup(`<form>${field}</form>`);
+        const editor = start($);
+        editor.switchFormat('html');
+        await wait(300);
+        editor.switchFormat('markdown');
+        await wait(500);
+        assert.equal(editor.currentFormat, 'markdown');
+        editor.textarea.val('**a**');
+        wrap(editor.textarea);
+        await wait(10);
+        assert.equal($('.redactor-box').length, 0);
+        assert.equal(editor.textarea[0].isConnected, true);
+        assert.equal(editor.textarea.val(), '**a**');
+    });
 }
 
-test('the HTML editor of a field in HTML format is kept after a request', async () => {
-    const { $, window } = setup(`<form>${field}</form>`, { defaultFormat: 'html' });
+test('the HTML editor is kept after a request when the field was switched to HTML', async () => {
+    const { $, window } = setup(`<form>${field}</form>`);
     globalThis.Node = window.Node;
     const editor = start($);
     autoInit();
+    editor.switchFormat('html');
     await wait(500);
+    assert.equal(editor.currentFormat, 'html');
     editor.textarea.wrap('<div class="redactor-box"></div>');
     $(window.document).trigger('ajaxComplete');
     assert.equal($('.redactor-box').length, 1);

@@ -44,6 +44,8 @@ Plural-Forms: nplurals=2; plural=(n != 1);
   // Missing requirements
   'Markdown Support is inactive: the PHP version is too old' => 'Markdown-Unterstützung ist inaktiv: Die PHP-Version ist zu alt',
   'The plugin requires PHP 8.2 or newer.' => 'Das Plugin benötigt PHP 8.2 oder neuer.',
+  'Markdown Support is inactive: the Parsedown version is too old' => 'Markdown-Unterstützung ist inaktiv: Die Parsedown-Version ist zu alt',
+  'Run "composer install --no-dev" in the plugin folder after each update with Git. The PHP error log contains the path of the loaded version.' => 'Führe nach jedem Update mit Git "composer install --no-dev" im Plugin-Ordner aus. Der Pfad der geladenen Version steht im PHP-Fehlerlog.',
   'Markdown Support is inactive: the vendor folder is missing' => 'Markdown-Unterstützung ist inaktiv: Der Ordner vendor fehlt',
   'Run "composer install --no-dev" in the plugin folder or install the release ZIP, which contains the folder.' => 'Führe "composer install --no-dev" im Plugin-Ordner aus oder installiere das Release-ZIP, das den Ordner enthält.',
 

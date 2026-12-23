@@ -106,6 +106,31 @@ PHP
         );
     }
 
+    /**
+     * After an update with Git, vendor/ can still contain the old version
+     */
+    public function testPluginStaysInactiveWithAnOlderParsedown(): void
+    {
+        $this->installation->addAutoloader("class Parsedown { const version = '1.7.4'; }");
+        $run = $this->runCode(<<<'PHP'
+$plugin->init();
+$plugin->bootstrap();
+$options = (new MarkdownConfig())->getOptions();
+$notice = $options['missing_dependencies'];
+$result = [$notice->get('label'), $notice->get('hint'), build_entry('- a <b>')->toHtml()];
+PHP
+        );
+
+        self::assertStringContainsString('Parsedown version is too old', $run['result'][0]);
+        self::assertStringContainsString('composer install --no-dev', $run['result'][1]);
+        self::assertStringContainsString('- a &lt;b&gt;', $run['result'][2]);
+        self::assertSame(1, substr_count($run['log'], "\n"), $run['log']);
+        self::assertMatchesRegularExpression(
+            '~Parsedown 1\.8\.0 or newer is required, but \S+/vendor/autoload\.php contains 1\.7\.4\. ~',
+            $run['log']
+        );
+    }
+
     public function testConfigurationFormHasNoNoticeWithDependencies(): void
     {
         self::assertArrayNotHasKey('missing_dependencies', (new \MarkdownConfig())->getOptions());

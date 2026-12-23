@@ -71,6 +71,20 @@ test('the cursor stays at the same text when the heading level changes', () => {
     assert.equal(textarea.value.slice(textarea.selectionStart), 'bc');
 });
 
+for (const [name, text, position, expected, cursor] of [
+    ['text that starts with a line break', '\nabc', 0, '# \nabc', 2],
+    ['marker without text', '#\nfoo', 1, '## \nfoo', 3],
+    ['cursor before the marker', '# a', 0, '## a', 3]
+]) {
+    test(`the heading button only changes the current line: ${name}`, () => {
+        const { editor, textarea } = createEditor();
+        textarea.value = text;
+        textarea.setSelectionRange(position, position);
+        assert.equal(click(editor, 'heading'), expected);
+        assert.equal(textarea.selectionStart, cursor);
+    });
+}
+
 test('compact editors have no image button, unknown buttons are ignored', () => {
     const { editor } = createEditor({ compact: true, toolbarButtons: ['bold', 'image', 'unknown'] });
     assert.deepEqual(editor.toolbar.find('button').get().map(button => button.dataset.action), ['bold']);

@@ -43,7 +43,7 @@ export function insertHeading(editor) {
     const start = textarea.selectionStart;
     const text = textarea.value;
 
-    const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+    const lineStart = text.substring(0, start).lastIndexOf('\n') + 1;
     const line = text.substring(lineStart);
     const current = line.match(/^(#{1,6})[ \t]*/);
     const level = current ? current[1].length % 6 + 1 : 1;

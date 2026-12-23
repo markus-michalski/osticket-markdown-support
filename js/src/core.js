@@ -323,6 +323,8 @@ export class MarkdownEditor {
             } else {
                 this.container.show();
                 this.container.append(this.textarea);
+                // The textarea has another parent now
+                this.setupRedactorProtection();
                 debugLog('Restored textarea to markdown container', 'DEBUG');
             }
 
