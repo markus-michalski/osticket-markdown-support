@@ -103,7 +103,7 @@ final class CorePatcher
             return false;
         }
 
-        $content = file_get_contents($threadFile);
+        $content = AtomicFile::read($threadFile);
         if ($content === false) {
             $this->log('Error: Cannot read class.thread.php');
             return false;
@@ -144,7 +144,7 @@ final class CorePatcher
     public function removePatch(): bool
     {
         $threadFile = $this->includeDir . '/class.thread.php';
-        $content = file_exists($threadFile) ? file_get_contents($threadFile) : '';
+        $content = file_exists($threadFile) ? AtomicFile::read($threadFile) : '';
         if ($content === false) {
             $this->log('Error: Cannot read class.thread.php');
             return false;

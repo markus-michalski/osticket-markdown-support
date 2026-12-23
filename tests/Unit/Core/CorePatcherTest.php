@@ -94,6 +94,43 @@ final class CorePatcherTest extends TestCase
     }
 
     /**
+     * A file that is overwritten in place is incomplete for a moment
+     *
+     * @testWith ["patchFromFormattedText"]
+     *           ["removePatch"]
+     */
+    public function testFileIsReadAfterAnotherRequestHasWrittenIt(string $method): void
+    {
+        $file = $this->osTicket->include . '/class.thread.php';
+        $original = (string) file_get_contents($file);
+        $this->patcher->patchFromFormattedText();
+        $patched = (string) file_get_contents($file);
+        [$before, $after] = $method === 'removePatch' ? [$patched, $original] : [$original, $patched];
+
+        // Like AtomicFile, but slower and with a break in the middle
+        $code = <<<'PHP'
+            $content = stream_get_contents(STDIN);
+            $file = fopen($argv[1], 'c');
+            flock($file, LOCK_EX);
+            ftruncate($file, 0);
+            fwrite($file, substr($content, 0, 20));
+            fflush($file);
+            echo "started";
+            usleep(200000);
+            fwrite($file, substr($content, 20));
+            PHP;
+        $process = proc_open([PHP_BINARY, '-r', $code, $file], [['pipe', 'r'], ['pipe', 'w']], $pipes);
+        fwrite($pipes[0], $before);
+        fclose($pipes[0]);
+        self::assertSame('started', fread($pipes[1], 7));
+
+        self::assertTrue($this->patcher->$method());
+
+        proc_close($process);
+        self::assertSame($after, file_get_contents($file));
+    }
+
+    /**
      * Another request can be writing the file at the same time. Saving the part that was
      * read would stop osTicket on each page.
      */
