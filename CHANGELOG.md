@@ -18,7 +18,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A numbered list directly below a text line has to start with 1; tables need a blank line before them
   - Table cells beyond the number of header columns are left out
   - Code blocks can contain shorter code fences
-  - Links to phone numbers (`tel:`) work
 - In the client portal, only the message field gets the Markdown editor; other rich text fields are saved as HTML and keep osTicket's editor
 - Markdown in rich text fields that are not part of a thread, such as custom ticket fields, is saved as formatted HTML, because osTicket has no Markdown format for them. With rich text disabled in osTicket, these fields keep osTicket's editor
 - Embedded videos become links when switching from HTML to Markdown; so far they were removed
@@ -35,7 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nothing yet
 
 ### Fixed
-- The text of a Markdown field is no longer lost when osTicket starts its HTML editor around the field, for example after an AJAX request
+- A Markdown field is no longer removed together with its text when an HTML editor starts around it
 - The heading button switches through all six levels, wherever the cursor is in the line
 - The editor files of a new plugin version are loaded with the first request after the update
 - An installation from Git without `composer install` no longer stops osTicket with a fatal error; the plugin stays inactive, gives the reason in the PHP error log and in its configuration form, and existing Markdown entries show their source. Entries edited in this state become text entries. The "Require Markdown Plugin" check of the API Endpoints plugin still passes in this state, as it already does for a disabled plugin
