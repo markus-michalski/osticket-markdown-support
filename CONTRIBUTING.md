@@ -10,7 +10,7 @@ composer install
 
 ## Requirements
 
-- PHP 7.4+ (recommended: 8.1+)
+- PHP 8.2–8.4
 - osTicket 1.18.0–1.18.5 (for integration testing)
 - Composer
 

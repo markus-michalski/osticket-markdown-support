@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The client form for new tickets (`open.php`) offers the Markdown editor. Visitors who are not signed in have no preview, because it requires a login; if they switch from Markdown to HTML, their text is not rendered
 
 ### Changed
+- **Breaking:** the plugin requires PHP 8.2 or newer (tested with 8.2, 8.3 and 8.4). On older versions it stays inactive, gives the reason in the PHP error log and in its configuration form, and existing Markdown entries show their source
+- Parsedown is updated from 1.7.4 to 1.8.0, which no longer causes deprecation notices on PHP 8.4. Some Markdown, also in existing entries, is displayed differently:
+  - `1)` starts a numbered list, like `1.`
+  - Quotes that are separated by a blank line and lists with different markers (`-`, `*`, `+`) are no longer joined
+  - A numbered list directly below a text line has to start with 1; tables need a blank line before them
+  - Table cells beyond the number of header columns are left out
+  - Code blocks can contain shorter code fences
+  - Links to phone numbers (`tel:`) work
 - In the client portal, only the message field gets the Markdown editor; other rich text fields are saved as HTML and keep osTicket's editor
 - Markdown in rich text fields that are not part of a thread, such as custom ticket fields, is saved as formatted HTML, because osTicket has no Markdown format for them. With rich text disabled in osTicket, these fields keep osTicket's editor
 - Embedded videos become links when switching from HTML to Markdown; so far they were removed

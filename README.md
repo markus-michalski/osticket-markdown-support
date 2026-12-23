@@ -31,7 +31,7 @@ Perfect for support teams who prefer Markdown's simplicity over HTML WYSIWYG edi
 ## Requirements
 
 - osTicket **1.18.0–1.18.5**
-- PHP **7.4+** (recommended: PHP 8.1+)
+- PHP **8.2–8.4**
 - jQuery (included in osTicket)
 
 ## Installation

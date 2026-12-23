@@ -49,6 +49,20 @@ PHP;
     }
 
     /**
+     * Let the running PHP version count as too old for the plugin
+     *
+     * vendor/ exists, but loading it ends the process.
+     */
+    public function requireNewerPhp(): void
+    {
+        $plugin = $this->osTicket->include . '/plugins/markdown-support';
+        $config = file_get_contents($plugin . '/config.php');
+        file_put_contents($plugin . '/config.php', str_replace('80200', '990000', $config));
+        mkdir($plugin . '/vendor');
+        file_put_contents($plugin . '/vendor/autoload.php', '<?php exit("vendor/ loaded");');
+    }
+
+    /**
      * @return array{exitCode: int, output: string, log: string, result: mixed} The code sets $result
      */
     public function run(string $code): array

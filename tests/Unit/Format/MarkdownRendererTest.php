@@ -35,6 +35,33 @@ final class MarkdownRendererTest extends TestCase
             'code is escaped' => ['`<b>`', '<p><code>&lt;b&gt;</code></p>'],
             'open backticks stay text' => ['a ``b` c', '<p>a ``b` c</p>'],
             'empty code stays text' => ['a `` b', '<p>a `` b</p>'],
+            'tilde in code fence' => ["~~~ a`b\n~~~", "<p>~~~ a`b</p>\n<pre><code></code></pre>"],
+            'heading with underline' => ["a\n=\n\nb\n---\n\n---", "<h1>a</h1>\n<h2>b</h2>\n<hr />"],
+            'nested list' => ["- a\n- b\n  1. c", "<ul>\n<li>a</li>\n<li>b<ol>\n<li>c</li>\n</ol>\n</li>\n</ul>"],
+            'list with start number' => ["3. a\n4. b", "<ol start=\"3\">\n<li>a</li>\n<li>b</li>\n</ol>"],
+            'list with parentheses' => ["1) a\n2) b", "<ol>\n<li>a</li>\n<li>b</li>\n</ol>"],
+            'number in text' => ["a\n5. b", "<p>a\n5. b</p>"],
+            'zero as list item' => ["- 0\n- 0", "<ul>\n<li>0</li>\n<li>0</li>\n</ul>"],
+            'empty list item' => ["-\n- a", "<ul>\n<li>\n</li>\n<li>a</li>\n</ul>"],
+            'separate quotes' => ["> a\n\n> b", "<blockquote>\n<p>a</p>\n</blockquote>\n<blockquote>\n<p>b</p>\n</blockquote>"],
+            'fence in longer fence' => ["````\n```\n````", '<pre><code>```</code></pre>'],
+            'indented code' => ["a\n\n    b\n\n    c", "<p>a</p>\n<pre><code>b\n\nc</code></pre>"],
+            'table' => [
+                "a | b\n--|:-:\n`1|2` | **3**",
+                "<table>\n<thead>\n<tr>\n<th>a</th>\n<th style=\"text-align: center;\">b</th>\n</tr>\n</thead>\n"
+                    . "<tbody>\n<tr>\n<td><code>1|2</code></td>\n<td style=\"text-align: center;\"><strong>3</strong></td>\n"
+                    . "</tr>\n</tbody>\n</table>",
+            ],
+            'link with title' => ['[*a*](http://x "t")', '<p><a href="http://x" title="t"><em>a</em></a></p>'],
+            'image' => ['![a](http://x/i.png)', '<p><img src="http://x/i.png" alt="a" /></p>'],
+            'URL' => ['(http://x.de/a_b?c=1&d=2).', '<p>(<a href="http://x.de/a_b?c=1&amp;d=2">http://x.de/a_b?c=1&amp;d=2</a>).</p>'],
+            'email address' => ['<a@b.de>', '<p><a href="mailto:a@b.de">a@b.de</a></p>'],
+            'emphasis' => ['*a **b** c* __d__ ~~e~~ f_g_h', '<p><em>a <strong>b</strong> c</em> <strong>d</strong> <del>e</del> f_g_h</p>'],
+            'escaped characters' => ['\*a\* \[b\] \`', '<p>*a* [b] `</p>'],
+            'line breaks' => ["a  \nb\nc", "<p>a<br />\nb\nc</p>"],
+            'entities' => ['&copy; &#169; &amp; & &x', '<p>&copy; &#169; &amp; &amp; &amp;x</p>'],
+            'entity in code' => ['`&lt;`', '<p><code>&amp;lt;</code></p>'],
+            'invalid UTF-8' => ["a \xff b", '<p>a ? b</p>'],
             'nested quotes' => ["> a\n>> b", "<blockquote>\n<p>a</p>\n<blockquote>\n<p>b</p>\n</blockquote>\n</blockquote>"],
         ];
     }
@@ -74,6 +101,8 @@ final class MarkdownRendererTest extends TestCase
             'quoted lines' => [str_repeat(">\n", 32000)],
             'list items' => [str_repeat("- a\n", 16000)],
             'tabs' => ['ab' . str_repeat("\t", 65000)],
+            'line breaks' => [str_repeat("a  \n", 16000)],
+            'escaped line breaks' => [str_repeat("a\\\n", 21000)],
             'code fences' => [str_repeat('~~~' . str_repeat(' ', 996) . "`\n", 65)],
         ];
     }
@@ -84,6 +113,28 @@ final class MarkdownRendererTest extends TestCase
             '<pre>' . str_repeat('&gt;', 200) . ' &lt;b&gt;</pre>',
             MarkdownRenderer::render(str_repeat('>', 200) . ' <b>')
         );
+    }
+
+    /**
+     * @dataProvider nestedContentProvider
+     */
+    public function testNestedContentIsRenderedUpToTheLimit(string $marker, string $tag): void
+    {
+        $html = MarkdownRenderer::render(str_repeat($marker, 90) . 'a');
+
+        self::assertSame(90, substr_count($html, $tag));
+        self::assertStringStartsWith('<pre>', MarkdownRenderer::render(str_repeat($marker, 110) . 'a'));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function nestedContentProvider(): array
+    {
+        return [
+            'quotes' => ['> ', '<blockquote>'],
+            'lists' => ['- ', '<ul>'],
+        ];
     }
 
     public function testContentThatIsTooLongIsShownAsText(): void

@@ -111,14 +111,36 @@ class MarkdownConfig extends PluginConfig {
     }
 
     /**
-     * Explain why an active plugin does nothing if the Composer dependencies are missing
+     * Check what the plugin needs to run; a Git clone does not contain vendor/
+     *
+     * @return string|null 'php' or 'vendor', null if nothing is missing
+     */
+    static function getMissingRequirement() {
+        if (PHP_VERSION_ID < 80200) {
+            return 'php';
+        }
+
+        return is_file(__DIR__ . '/vendor/autoload.php') ? null : 'vendor';
+    }
+
+    /**
+     * Explain why an active plugin does nothing if a requirement is missing
      *
      * @param callable $__ Translation function
-     * @return array Notice without a value, empty if the dependencies are installed
+     * @return array Notice without a value, empty if nothing is missing
      */
     private static function getDependencyNotice($__) {
-        if (is_file(__DIR__ . '/vendor/autoload.php')) {
+        $missing = self::getMissingRequirement();
+        if ($missing === null) {
             return array();
+        }
+        if ($missing === 'php') {
+            return array(
+                'missing_dependencies' => new SectionBreakField(array(
+                    'label' => $__('Markdown Support is inactive: the PHP version is too old'),
+                    'hint' => $__('The plugin requires PHP 8.2 or newer.')
+                ))
+            );
         }
 
         return array(

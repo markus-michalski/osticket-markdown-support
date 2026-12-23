@@ -31,8 +31,9 @@ if (file_exists(__DIR__ . '/config.php')) {
     require_once __DIR__ . '/config.php';
 }
 
-// Load the service classes; vendor/ is not part of the Git repository
-if (is_file(__DIR__ . '/vendor/autoload.php')) {
+// Load the service classes. This file, config.php and the files used by the fallback have to
+// work with PHP 7.4 (checked in CI): older PHP versions get a message, not a fatal error.
+if (MarkdownConfig::getMissingRequirement() === null) {
     require_once __DIR__ . '/vendor/autoload.php';
 }
 
@@ -104,10 +105,10 @@ class MarkdownPlugin extends Plugin
     {
         // Not logged by init(), which also runs if the plugin is disabled
         if (!self::hasDependencies()) {
-            error_log(
-                '[Markdown-Support] vendor/autoload.php not found. '
-                . 'Run `composer install --no-dev` in the plugin folder. The plugin stays inactive.'
-            );
+            error_log('[Markdown-Support] ' . (MarkdownConfig::getMissingRequirement() === 'php'
+                ? 'PHP 8.2 or newer is required, this is PHP ' . PHP_VERSION . '. '
+                : 'vendor/autoload.php not found. Run `composer install --no-dev` in the plugin folder. ')
+                . 'The plugin stays inactive.');
             return;
         }
 
@@ -148,11 +149,11 @@ class MarkdownPlugin extends Plugin
     }
 
     /**
-     * Whether the Composer autoloader exists; a Git clone does not contain it
+     * Whether the service classes and Parsedown can be used
      */
     private static function hasDependencies(): bool
     {
-        return is_file(__DIR__ . '/vendor/autoload.php');
+        return MarkdownConfig::getMissingRequirement() === null;
     }
 
     private function getIncludeDir(): string

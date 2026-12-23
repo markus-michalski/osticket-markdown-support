@@ -41,10 +41,8 @@ class XSSPreventionTest extends TestCase
 
         // Script tags should be escaped
         $this->assertStringNotContainsString('<script>', $html, 'Script tags must be escaped');
-        $this->assertStringNotContainsString('alert("XSS")', $html, 'JavaScript code must be escaped');
-
-        // Should contain escaped version
-        $this->assertStringContainsString('&lt;script&gt;', $html, 'Script tags should be HTML-encoded');
+        // Quotes are harmless in text, so only the tags are encoded
+        $this->assertSame('<p>&lt;script&gt;alert("XSS")&lt;/script&gt;</p>', $html);
     }
 
     /**
@@ -460,6 +458,49 @@ MARKDOWN;
     }
 
     /**
+     * Only complete entities are passed on; they can never become a tag
+     *
+     * @dataProvider entityProvider
+     */
+    public function testEntitiesCannotAddHtml(string $markdown, string $expected): void
+    {
+        $this->assertSame($expected, (new MarkdownThreadEntryBody($markdown))->display());
+    }
+
+    public static function entityProvider(): array
+    {
+        return [
+            'tag' => ['&lt;script&gt;', '<p>&lt;script&gt;</p>'],
+            'numeric' => ['&#x3C;b&#62;', '<p>&#x3C;b&#62;</p>'],
+            'HTML after ampersand' => ['&<b>; &a<b>;', '<p>&amp;&lt;b&gt;; &amp;a&lt;b&gt;;</p>'],
+            'quote in link' => ['[a](http://x"b&quot;)', '<p><a href="http://x&quot;b&amp;quot;">a</a></p>'],
+            'scheme' => ['[a](javascript&colon;x)', '<p><a href="javascript&amp;colon;x">a</a></p>'],
+        ];
+    }
+
+    /**
+     * Parsedown resolves nested content while it creates the HTML
+     *
+     * @dataProvider deeplyNestedProvider
+     */
+    public function testDeeplyNestedContentIsEscapedText(string $markdown): void
+    {
+        $html = (new MarkdownThreadEntryBody($markdown . '<b>'))->display();
+
+        $this->assertStringStartsWith('<pre>', $html);
+        $this->assertStringEndsWith('&lt;b&gt;</pre>', $html);
+    }
+
+    public static function deeplyNestedProvider(): array
+    {
+        return [
+            'quotes' => [str_repeat('>', 12000)],
+            'lists' => [str_repeat('- ', 12000)],
+            'quotes and lists' => [str_repeat('> 1. ', 6000)],
+        ];
+    }
+
+    /**
      * Escaped characters are displayed as written
      *
      * @dataProvider escapedTextProvider
@@ -472,7 +513,7 @@ MARKDOWN;
     public static function escapedTextProvider(): array
     {
         return [
-            'HTML' => ['<b title="x">a</b>', '&lt;b title=&quot;x&quot;&gt;a&lt;/b&gt;'],
+            'HTML' => ['<b title="x">a</b>', '&lt;b title="x"&gt;a&lt;/b&gt;'],
             'entity' => ['&lt;b&gt;', '&lt;b&gt;'],
             'code' => ['`<i>a</i>`', '<code>&lt;i&gt;a&lt;/i&gt;</code>'],
         ];

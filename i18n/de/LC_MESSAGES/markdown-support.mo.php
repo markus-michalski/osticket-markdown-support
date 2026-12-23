@@ -41,7 +41,9 @@ Plural-Forms: nplurals=2; plural=(n != 1);
   'Installed Version' => 'Installierte Version',
   'Currently installed version (automatically updated)' => 'Aktuell installierte Version (wird automatisch aktualisiert)',
 
-  // Missing Composer dependencies
+  // Missing requirements
+  'Markdown Support is inactive: the PHP version is too old' => 'Markdown-Unterstützung ist inaktiv: Die PHP-Version ist zu alt',
+  'The plugin requires PHP 8.2 or newer.' => 'Das Plugin benötigt PHP 8.2 oder neuer.',
   'Markdown Support is inactive: the vendor folder is missing' => 'Markdown-Unterstützung ist inaktiv: Der Ordner vendor fehlt',
   'Run "composer install --no-dev" in the plugin folder or install the release ZIP, which contains the folder.' => 'Führe "composer install --no-dev" im Plugin-Ordner aus oder installiere das Release-ZIP, das den Ordner enthält.',
 
