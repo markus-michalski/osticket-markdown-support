@@ -157,7 +157,7 @@ Common issues:
 - `Parsedown.php not found` → Re-download plugin from releases
 - `ThreadEntryBody class not found` → osTicket version mismatch (requires 1.18.0–1.18.5)
 - `[Markdown-Support] PHP 8.2 or newer is required` (in the PHP error log) → Update PHP; until then the plugin stays inactive
-- `[Markdown-Support] Parsedown 1.8.0 or newer is required` (in the PHP error log) → Run `composer install --no-dev` in the plugin folder. If the path in the message belongs to another plugin, update that plugin
+- `[Markdown-Support] Parsedown 1.8 is required` (in the PHP error log) → Run `composer install --no-dev` in the plugin folder. If the path in the message belongs to another plugin, update that plugin
 - `[Markdown-Support] vendor/autoload.php not found` (in the PHP error log) → Run `composer install --no-dev` in the plugin folder or use the release ZIP
 
 ### Editor not appearing on "New Ticket" form

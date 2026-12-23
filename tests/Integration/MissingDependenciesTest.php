@@ -107,11 +107,16 @@ PHP
     }
 
     /**
-     * After an update with Git, vendor/ can still contain the old version
+     * After an update with Git, vendor/ can still contain the old version; another plugin
+     * can have loaded any version
+     *
+     * @testWith ["1.7.4"]
+     *           ["1.8.0-beta-7"]
+     *           ["1.9.0"]
      */
-    public function testPluginStaysInactiveWithAnOlderParsedown(): void
+    public function testPluginStaysInactiveWithAnotherParsedown(string $version): void
     {
-        $this->installation->addAutoloader("class Parsedown { const version = '1.7.4'; }");
+        $this->installation->addAutoloader("class Parsedown { const version = '$version'; }");
         $run = $this->runCode(<<<'PHP'
 $plugin->init();
 $plugin->bootstrap();
@@ -121,12 +126,12 @@ $result = [$notice->get('label'), $notice->get('hint'), build_entry('- a <b>')->
 PHP
         );
 
-        self::assertStringContainsString('Parsedown version is too old', $run['result'][0]);
+        self::assertStringContainsString('Parsedown version is not supported', $run['result'][0]);
         self::assertStringContainsString('composer install --no-dev', $run['result'][1]);
         self::assertStringContainsString('- a &lt;b&gt;', $run['result'][2]);
         self::assertSame(1, substr_count($run['log'], "\n"), $run['log']);
         self::assertMatchesRegularExpression(
-            '~Parsedown 1\.8\.0 or newer is required, but \S+/vendor/autoload\.php contains 1\.7\.4\. ~',
+            '~Parsedown 1\.8 is required, but \S+/vendor/autoload\.php contains ' . preg_quote($version) . '\. ~',
             $run['log']
         );
     }

@@ -15,7 +15,7 @@ final class MarkdownRenderer extends \Parsedown
     private const MAX_BYTES = 65535; // Length of a stored entry
     private const MAX_ATTRIBUTE_BYTES = 262144;
     private const MAX_DEPTH = 100;
-    private const MAX_LINES = 50000; // Nested blocks count again on each level
+    private const MAX_LINES = 20000; // Nested blocks count again on each level
     private const MAX_INLINE_ELEMENTS = 20000; // Each one needs 1 to 2 KB of memory
     private const MAX_SECONDS = 1.0;
 

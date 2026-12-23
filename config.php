@@ -12,8 +12,9 @@ if (defined('INCLUDE_DIR') && file_exists(INCLUDE_DIR . 'class.plugin.php')) {
  * to control Markdown functionality and behavior.
  */
 class MarkdownConfig extends PluginConfig {
+    // The renderer overrides internal methods of this version, see composer.json
     const MIN_PARSEDOWN = '1.8.0';
-
+    const UNSUPPORTED_PARSEDOWN = '1.9';
 
     /**
      * Translate strings (for i18n support)
@@ -116,7 +117,7 @@ class MarkdownConfig extends PluginConfig {
      * Load the Composer dependencies if the plugin can run
      *
      * A Git clone does not contain vendor/, and after an update with Git the folder can
-     * still contain an older Parsedown, which does not work with the renderer.
+     * still contain another version of Parsedown, which does not work with the renderer.
      *
      * @return string|null 'php', 'vendor' or 'parsedown', null if nothing is missing
      */
@@ -131,7 +132,9 @@ class MarkdownConfig extends PluginConfig {
         }
         require_once $autoloader;
 
-        return class_exists('Parsedown') && version_compare(Parsedown::version, self::MIN_PARSEDOWN, '>=')
+        return class_exists('Parsedown')
+            && version_compare(Parsedown::version, self::MIN_PARSEDOWN, '>=')
+            && version_compare(Parsedown::version, self::UNSUPPORTED_PARSEDOWN, '<')
             ? null
             : 'parsedown';
     }
@@ -150,7 +153,7 @@ class MarkdownConfig extends PluginConfig {
                 $found = class_exists('Parsedown')
                     ? (new ReflectionClass('Parsedown'))->getFileName() . ' contains ' . Parsedown::version
                     : 'the class was not found';
-                return 'Parsedown ' . self::MIN_PARSEDOWN . ' or newer is required, but ' . $found
+                return 'Parsedown 1.8 is required, but ' . $found
                     . '. Run `composer install --no-dev` in the plugin folder.';
             default:
                 return '';
@@ -179,7 +182,7 @@ class MarkdownConfig extends PluginConfig {
         if ($missing === 'parsedown') {
             return array(
                 'missing_dependencies' => new SectionBreakField(array(
-                    'label' => $__('Markdown Support is inactive: the Parsedown version is too old'),
+                    'label' => $__('Markdown Support is inactive: the Parsedown version is not supported'),
                     'hint' => $__('Run "composer install --no-dev" in the plugin folder after each update with Git. The PHP error log contains the path of the loaded version.')
                 ))
             );

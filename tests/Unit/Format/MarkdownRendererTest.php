@@ -67,6 +67,7 @@ final class MarkdownRendererTest extends TestCase
                 "1. a\n  - b\n2. c",
                 "<ol>\n<li>a</li>\n</ol>\n<ul>\n<li>b</li>\n</ul>\n<ol start=\"2\">\n<li>c</li>\n</ol>",
             ],
+            'numbers below a number, not indented enough' => ["1. a\n  1. b\n2. c", "<ol>\n<li>a</li>\n<li>b</li>\n<li>c</li>\n</ol>"],
             'list indented by one space' => ["- a\n - b", "<ul>\n<li>a</li>\n<li>b</li>\n</ul>"],
             'paragraph in a numbered item' => ["1. a\n\n   b", "<ol>\n<li>\n<p>a</p>\n<p>b</p>\n</li>\n</ol>"],
             'paragraph below a number, not indented enough' => ["1. a\n\n  b\n2. c", "<ol>\n<li>a</li>\n</ol>\n<p>b\n2. c</p>"],
@@ -135,6 +136,9 @@ final class MarkdownRendererTest extends TestCase
             'list items' => [str_repeat("- a\n", 16000)],
             'tabs' => ['ab' . str_repeat("\t", 65000)],
             'line breaks' => [str_repeat("a  \n", 16000)],
+            'short tables' => [str_repeat("a\n:\n", 16000)],
+            'lists with one item' => [str_repeat("-\n+\n", 16000)],
+            'table with one column' => ["|a|\n|-|\n" . str_repeat("a\n", 32000)],
             'escaped line breaks' => [str_repeat("a\\\n", 21000)],
             'code fences' => [str_repeat('~~~' . str_repeat(' ', 996) . "`\n", 65)],
         ];
@@ -214,7 +218,9 @@ final class MarkdownRendererTest extends TestCase
     public function testSlowEntriesShareATimeBudget(): void
     {
         // Stays below all other limits, but takes much longer than an entry that does not count as slow
-        $slow = str_repeat("-\n", 24000);
+        $slow = str_repeat('_a', 19000) . str_repeat('a', 27000);
+        $spent = new \ReflectionProperty(MarkdownRenderer::class, 'slowSeconds');
+        $spent->setValue(null, 2.5);
         $start = microtime(true);
         for ($i = 0; $i < 12; $i++) {
             $html = MarkdownRenderer::render($slow);
@@ -223,5 +229,6 @@ final class MarkdownRendererTest extends TestCase
         self::assertLessThan(6.0, microtime(true) - $start);
         self::assertStringStartsWith('<pre>', $html);
         self::assertSame('<p><em>a</em></p>', MarkdownRenderer::render('*a*'));
+        $spent->setValue(null, 0.0);
     }
 }
