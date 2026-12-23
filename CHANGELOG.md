@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - An installation from Git without `composer install` no longer stops osTicket with a fatal error; the plugin logs the reason and stays inactive, and existing Markdown entries show their source
+- Editor assets are no longer appended to PDF print output or other output that is not an HTML document
 
 ### Security
 - Nothing yet

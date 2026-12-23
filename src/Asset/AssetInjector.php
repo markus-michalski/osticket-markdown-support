@@ -101,6 +101,11 @@ final class AssetInjector
      */
     public function injectAssetsIntoOutput(string $buffer): string
     {
+        // Print (PDF) and export requests run through the same buffer
+        if (!$this->isHtmlDocument($buffer)) {
+            return $buffer;
+        }
+
         // Prevent double injection
         if (strpos($buffer, 'window.osTicketMarkdownConfig') !== false) {
             return $buffer;
@@ -118,8 +123,19 @@ final class AssetInjector
             return str_ireplace('</body>', $assets . '</body>', $buffer);
         }
 
-        // Last resort: append to end
-        return $buffer . $assets;
+        return $buffer;
+    }
+
+    /**
+     * Check whether the output is an HTML document, not binary data or a fragment
+     *
+     * It has to start with markup (after an optional BOM and whitespace),
+     * which rules out PDF, ZIP and CSV data quoting HTML, and needs an <html> tag.
+     */
+    private function isHtmlDocument(string $buffer): bool
+    {
+        return preg_match('/^(?:\xEF\xBB\xBF)?\s*</', $buffer) === 1
+            && preg_match('/<html[\s>]/i', $buffer) === 1;
     }
 
     /**
