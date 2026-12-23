@@ -139,7 +139,7 @@ final class AssetInjectorTest extends TestCase
     /**
      * @return array<string, array{string}>
      */
-    public function nonHtmlOutputProvider(): array
+    public static function nonHtmlOutputProvider(): array
     {
         return [
             'empty output' => [''],
@@ -195,7 +195,7 @@ final class AssetInjectorTest extends TestCase
     /**
      * @return array<string, array{string, bool}>
      */
-    public function editorPageProvider(): array
+    public static function editorPageProvider(): array
     {
         return [
             'agent or client tickets' => ['/scp/tickets.php', true],

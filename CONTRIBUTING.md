@@ -19,7 +19,7 @@ composer install
 - **Language:** PHP, JavaScript, CSS
 - **PHP Standard:** PSR-12
 - **Comments:** English
-- **Testing:** PHPUnit 9
+- **Testing:** PHPUnit 10.5
 
 ## Architecture
 

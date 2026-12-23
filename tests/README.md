@@ -116,7 +116,6 @@ Prüft Plugin-Lifecycle und Bootstrap-Prozess:
 ## 🧪 Test-Framework
 
 - **PHPUnit 10.5**
-- **Mockery 1.6** (für Mocks)
 - **osTicket Mocks** (keine echte osTicket-Installation nötig!)
 
 ### Mock-Klassen
@@ -204,8 +203,8 @@ Die CI führt `composer test:ci` aus: Der Befehl endet mit einem Fehler, wenn de
 Tests mit detaillierten Fehlermeldungen:
 
 ```bash
-# Verbose-Modus
-vendor/bin/phpunit --verbose
+# Alle Hinweise anzeigen (Deprecations, Warnungen, ...)
+vendor/bin/phpunit --display-all-issues
 
 # Stop bei erstem Fehler
 vendor/bin/phpunit --stop-on-failure
@@ -232,7 +231,6 @@ TOTAL:            101 Tests  296 Assertions   ✅ 100% Pass
 ## 🔗 Dokumentation
 
 - [PHPUnit Documentation](https://phpunit.de/documentation.html)
-- [Mockery Documentation](https://docs.mockery.io/)
 - [Parsedown Documentation](https://parsedown.org/)
 
 ## 📝 Changelog
