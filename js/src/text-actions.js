@@ -163,12 +163,14 @@ export function insertHorizontalRule(editor) {
 /**
  * Setup keyboard shortcuts (Ctrl+B, Ctrl+I, Ctrl+K, Ctrl+H)
  *
+ * Registered once per editor; they only act while Markdown can be edited.
+ *
  * @param {object} editor - MarkdownEditor instance
  */
 export function setupKeyboardShortcuts(editor) {
     editor.textarea.on('keydown', (e) => {
         const isMod = e.ctrlKey || e.metaKey;
-        if (!isMod) return;
+        if (!isMod || editor.currentFormat !== 'markdown' || editor.textarea.prop('readonly')) return;
 
         switch (e.key.toLowerCase()) {
             case 'b':

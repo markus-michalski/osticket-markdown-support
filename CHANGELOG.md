@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Editor assets are no longer appended to PDF print output or other output that is not an HTML document
 - Markdown auto-detection works for tickets created over the JSON and XML API; with detection or an explicit `markdown` format, headings, quotes and blank lines are kept. JSON messages are stored as written, except for emoji and some symbols (such as `©`, `°` and `✓`), which osTicket removes. In XML messages, osTicket removes spaces and line breaks next to entities such as `&gt;` and `&amp;` before the plugin gets the text: put the message in a CDATA section. In XML requests over 4 KB, single spaces or line breaks can be lost even then, so use JSON for long messages
 - The short format names of the API Endpoints plugin (`md`, `plain` and `txt`) are recognized for API messages
+- Keyboard shortcuts work after switching from HTML to Markdown, and no longer act in HTML format
 
 ### Security
 - Nothing yet

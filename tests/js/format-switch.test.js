@@ -222,3 +222,42 @@ test('a canned response chosen during a switch is inserted afterwards', async ()
     await waitFor(() => editor.currentFormat === 'markdown');
     assert.match(editor.textarea.val(), /\*\*x\*\*/);
 });
+
+function press(window, editor, key) {
+    const event = new window.KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true });
+    editor.textarea[0].dispatchEvent(event);
+    return event.defaultPrevented;
+}
+
+test('keyboard shortcuts work after switching from HTML to Markdown', async () => {
+    const { editor, window } = createEditor(renderParagraph, { defaultFormat: 'html' });
+    editor.switchFormat('markdown');
+    await waitFor(() => editor.currentFormat === 'markdown' && !editor.busy);
+    assert.equal(press(window, editor, 'b'), true);
+    assert.equal(editor.textarea.val(), '**bold text**');
+});
+
+test('keyboard shortcuts do nothing in HTML format', async () => {
+    const { editor, received, window } = createEditor(renderParagraph);
+    editor.switchFormat('html');
+    await waitFor(() => received.length > 0 && !editor.busy);
+    assert.equal(press(window, editor, 'b'), false);
+    assert.equal(editor.textarea.val(), '');
+});
+
+test('keyboard shortcuts run once after switching back and forth', async () => {
+    const { editor, received, window } = createEditor(renderParagraph);
+    editor.switchFormat('html');
+    await waitFor(() => received.length > 0 && !editor.busy);
+    editor.switchFormat('markdown');
+    await waitFor(() => editor.currentFormat === 'markdown' && !editor.busy);
+    press(window, editor, 'b');
+    assert.equal(editor.textarea.val(), '**bold text**');
+});
+
+test('keyboard shortcuts do not change read-only content', () => {
+    const { editor, window } = createEditor(renderParagraph);
+    editor.textarea.prop('readonly', true);
+    assert.equal(press(window, editor, 'b'), false);
+    assert.equal(editor.textarea.val(), '');
+});

@@ -99,7 +99,7 @@ export class MarkdownEditor {
             this.setupLivePreview();
         }
 
-        if (this.options.shortcuts && this.currentFormat === 'markdown') {
+        if (this.options.shortcuts) {
             this.setupKeyboardShortcuts();
         }
 
