@@ -2,6 +2,7 @@
 
 namespace MarkdownSupport\Tests\Unit\Security;
 
+use MarkdownSupport\Tests\Support\FakeAttachments;
 use PHPUnit\Framework\TestCase;
 use MarkdownThreadEntryBody;
 
@@ -538,5 +539,41 @@ MARKDOWN;
             'entity' => ['&lt;b&gt;', '&lt;b&gt;'],
             'code' => ['`<i>a</i>`', '<code>&lt;i&gt;a&lt;/i&gt;</code>'],
         ];
+    }
+
+    /**
+     * Every output passes both layers, also the one with URLs for uploaded images
+     *
+     * @testWith ["html"]
+     *           ["email"]
+     *           ["pdf"]
+     */
+    public function testEveryOutputModeIsFiltered(string $output): void
+    {
+        $key = str_repeat('k', 32);
+        $vectors = [
+            '<div onclick="alert(1)">Click</div>',
+            '<img src=x onerror=alert(1)>',
+            '<img src="data:text/html,<script>alert(1)</script>">',
+            '<meta http-equiv="refresh" content="0;url=javascript:alert(1)">',
+            '[Link](javascript:alert(1))',
+        ];
+
+        foreach ($vectors as $vector) {
+            $source = $vector . "\n\n![a](/file.php?key=" . $key . ')';
+            FakeAttachments::reset();
+            FakeAttachments::add(5, 7, $source, $key);
+            $body = new MarkdownThreadEntryBody($source, ['image_options' => ['type' => 'H', 'object_id' => 7]]);
+
+            $html = $body->display($output);
+
+            $this->assertSame($output === 'html' ? 1 : 0, substr_count($html, 'data-cid='), $vector);
+            $this->assertSame(
+                $body->display(),
+                preg_replace('/src="[^"]*" data-cid="([^"]*)"/', 'src="cid:$1"', $html),
+                $vector
+            );
+        }
+        FakeAttachments::reset();
     }
 }

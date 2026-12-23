@@ -68,6 +68,15 @@ HTACCESS;
         $translation = $this->pluginDir . '/i18n/de_DE/LC_MESSAGES/markdown-support.mo.php';
         mkdir(dirname($translation), 0777, true);
         file_put_contents($translation, '<?php');
+        $unused = [
+            $this->pluginDir . '/TicketFormatHandler.php',
+            $this->pluginDir . '/src/Format/FormatHandlerInterface.php',
+            $this->pluginDir . '/src/Format/MarkdownDetectorInterface.php',
+        ];
+        mkdir($this->pluginDir . '/src/Format', 0777, true);
+        foreach ($unused as $file) {
+            file_put_contents($file, '<?php');
+        }
 
         self::assertSame([], $this->files->remove());
 
@@ -77,6 +86,7 @@ HTACCESS;
         );
         self::assertFileDoesNotExist($this->pluginDir . '/markdown-preview.php');
         self::assertFileDoesNotExist($translation);
+        self::assertSame([], array_filter($unused, 'is_file'));
         self::assertFileDoesNotExist($this->osTicket->threadFile . '.markdown-backup');
     }
 

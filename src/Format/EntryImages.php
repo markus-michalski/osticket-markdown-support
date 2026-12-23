@@ -81,6 +81,11 @@ final class EntryImages
             if ($url) {
                 $urls[strtolower($file->getKey())] = $url;
             }
+
+            // Without the ID, every entry with the same source is found; each of them will do
+            if (count($urls) === count($keys)) {
+                break;
+            }
         }
 
         return $urls;

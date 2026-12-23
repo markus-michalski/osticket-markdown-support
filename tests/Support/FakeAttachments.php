@@ -9,36 +9,55 @@ namespace MarkdownSupport\Tests\Support;
  */
 final class FakeAttachments
 {
-    /** @var array<int, array{id: int, object_id: int, body: string, key: string, type: string}> */
+    /** @var array<int, array{id: int, object_id: int, body: string, key: string, type: string|null, object_type: string}> */
     public static array $rows = [];
 
     /** @var array<int, array<string, mixed>> Filter of each query */
     public static array $queries = [];
 
+    /** Number of rows read from the results */
+    public static int $read = 0;
+
     public static function reset(): void
     {
         self::$rows = [];
         self::$queries = [];
+        self::$read = 0;
     }
 
-    public static function add(int $id, int $entryId, string $body, string $key, string $type = 'image/png'): void
-    {
-        self::$rows[] = ['id' => $id, 'object_id' => $entryId, 'body' => $body, 'key' => $key, 'type' => $type];
+    /**
+     * @param string|null $type MIME type, null if the file is missing
+     * @param string $objectType Type of the object the file is attached to, 'H' for thread entries
+     */
+    public static function add(
+        int $id,
+        int $objectId,
+        string $body,
+        string $key,
+        ?string $type = 'image/png',
+        string $objectType = 'H'
+    ): void {
+        self::$rows[] = [
+            'id' => $id,
+            'object_id' => $objectId,
+            'body' => $body,
+            'key' => $key,
+            'type' => $type,
+            'object_type' => $objectType,
+        ];
     }
 
     /**
      * @param array<string, mixed> $filter
-     * @return object[]
+     * @return \Generator<object> Reads the rows one by one, like osTicket
      */
-    public static function find(array $filter): array
+    public static function find(array $filter): \Generator
     {
         self::$queries[] = $filter;
-        $columns = ['object_id' => 'object_id', 'thread_entry__body' => 'body'];
-        $found = [];
+        $columns = ['type' => 'object_type', 'object_id' => 'object_id', 'thread_entry__body' => 'body'];
         foreach (self::$rows as $row) {
             foreach ($filter as $field => $value) {
                 $matches = match ($field) {
-                    'type' => $value === 'H',
                     'thread_entry__format' => $value === 'markdown',
                     'file__key__in' => in_array(strtolower($row['key']), array_map('strtolower', $value), true),
                     default => $row[$columns[$field]] === $value,
@@ -47,18 +66,17 @@ final class FakeAttachments
                     continue 2;
                 }
             }
-            $found[] = self::createAttachment($row);
+            self::$read++;
+            yield self::createAttachment($row);
         }
-
-        return $found;
     }
 
     /**
-     * @param array{id: int, key: string, type: string} $row
+     * @param array{id: int, key: string, type: string|null} $row
      */
     private static function createAttachment(array $row): object
     {
-        $file = new class ($row) {
+        $file = $row['type'] === null ? null : new class ($row) {
             public function __construct(private array $row)
             {
             }
@@ -80,7 +98,7 @@ final class FakeAttachments
         };
 
         return new class ($row['id'], $file) {
-            public function __construct(private int $id, private object $file)
+            public function __construct(private int $id, private ?object $file)
             {
             }
 
@@ -89,7 +107,7 @@ final class FakeAttachments
                 return $this->id;
             }
 
-            public function getFile(): object
+            public function getFile(): ?object
             {
                 return $this->file;
             }

@@ -353,23 +353,4 @@ export class MarkdownEditor {
         this.textarea.trigger('formatChanged', [oldFormat, newFormat]);
         debugLog(`Format switch complete: ${oldFormat} → ${newFormat}`, 'DEBUG');
     }
-
-    // -- Cleanup --
-
-    destroy() {
-        if (this.redactorObserver) {
-            this.redactorObserver.disconnect();
-            this.redactorObserver = null;
-        }
-        if (this.toolbar) this.toolbar.remove();
-        this.removePreview();
-        this.textarea.unwrap();
-        this.textarea.unwrap();
-        this.textarea.removeClass('markdown-textarea markdown-active');
-        this.textarea.off('input keydown paste.markdownImageUpload');
-        if (this.container) {
-            this.container.off('dragover.markdownImageUpload dragleave.markdownImageUpload drop.markdownImageUpload');
-        }
-        debugLog('Editor destroyed', 'DEBUG');
-    }
 }

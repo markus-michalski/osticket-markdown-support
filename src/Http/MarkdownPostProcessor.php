@@ -163,14 +163,6 @@ final class MarkdownPostProcessor
     }
 
     /**
-     * Get the original Markdown content for a field.
-     */
-    public function getOriginal(string $field): ?string
-    {
-        return $this->originals[$field] ?? null;
-    }
-
-    /**
      * Restore original Markdown in the database (called via shutdown function).
      *
      * Runs after ALL PHP processing including email sending.

@@ -22,6 +22,7 @@ final class MarkdownPostProcessorTest extends TestCase
 
     protected function setUp(): void
     {
+        FakeDatabase::$updates = [];
         $this->processor = new MarkdownPostProcessor();
         $this->originalPost = $_POST;
         $this->originalServer = $_SERVER;
@@ -105,7 +106,7 @@ final class MarkdownPostProcessorTest extends TestCase
         self::assertSame('html', $_POST['format']);
     }
 
-    public function testPreservesOriginalMarkdown(): void
+    public function testOriginalMarkdownIsRestored(): void
     {
         $_SERVER['REQUEST_METHOD'] = 'POST';
         $_POST['format'] = 'markdown';
@@ -113,10 +114,10 @@ final class MarkdownPostProcessorTest extends TestCase
 
         $this->processor->preProcess();
 
-        self::assertSame('**bold text**', $this->processor->getOriginal('response'));
+        self::assertSame(['**bold text**'], $this->restore($this->processor, ['R' => $_POST['response']]));
     }
 
-    public function testReturnsNullForUnprocessedField(): void
+    public function testEntryOfAnotherTypeIsNotRestored(): void
     {
         $_SERVER['REQUEST_METHOD'] = 'POST';
         $_POST['format'] = 'markdown';
@@ -124,7 +125,7 @@ final class MarkdownPostProcessorTest extends TestCase
 
         $this->processor->preProcess();
 
-        self::assertNull($this->processor->getOriginal('note'));
+        self::assertSame([], $this->restore($this->processor, ['N' => $_POST['response']]));
     }
 
     public function testRecordEntryIgnoredWhenNotProcessed(): void
@@ -185,8 +186,7 @@ final class MarkdownPostProcessorTest extends TestCase
         $this->processor->preProcess();
 
         self::assertTrue($this->processor->wasProcessed());
-        self::assertNull($this->processor->getOriginal('response'));
-        self::assertSame('**bold**', $this->processor->getOriginal('note'));
+        self::assertSame(['**bold**'], $this->restore($this->processor, ['R' => '', 'N' => $_POST['note']]));
     }
 
     public function testHandlesCaseInsensitiveFormat(): void
@@ -221,10 +221,12 @@ final class MarkdownPostProcessorTest extends TestCase
         $this->processor->preProcess();
 
         self::assertTrue($this->processor->wasProcessed());
-        self::assertSame('**response**', $this->processor->getOriginal('response'));
-        self::assertSame('*note*', $this->processor->getOriginal('note'));
         self::assertStringContainsString('<strong>response</strong>', $_POST['response']);
         self::assertStringContainsString('<em>note</em>', $_POST['note']);
+        self::assertSame(
+            ['**response**', '*note*'],
+            $this->restore($this->processor, ['R' => $_POST['response'], 'N' => $_POST['note']])
+        );
     }
 
     public function testFieldsThatAreNotTextAreIgnored(): void
@@ -262,7 +264,10 @@ final class MarkdownPostProcessorTest extends TestCase
         self::assertSame('<p>**a**</p>', $_POST['response']);
         self::assertStringContainsString('<strong>b</strong>', $_POST['note']);
         self::assertSame(['response' => 'html', 'note' => 'html'], $_POST['format']);
-        self::assertNull($this->processor->getOriginal('response'));
+        self::assertSame(
+            ['**b**'],
+            $this->restore($this->processor, ['R' => $_POST['response'], 'N' => $_POST['note']])
+        );
     }
 
     public function testFormatOfEmptyFieldIsDropped(): void
@@ -303,7 +308,7 @@ final class MarkdownPostProcessorTest extends TestCase
         $this->processor->preProcess();
 
         self::assertStringContainsString('<li>a</li>', $_POST[$name]);
-        self::assertSame("# T\n\n- a\n- b", $this->processor->getOriginal($name));
+        self::assertSame(["# T\n\n- a\n- b"], $this->restore($this->processor, ['M' => $_POST[$name]]));
     }
 
     public function testRequestVariablesAreConvertedOnlyIfTheyAreTheSameText(): void
@@ -345,7 +350,7 @@ final class MarkdownPostProcessorTest extends TestCase
         $processor->preProcess();
 
         self::assertSame(['format' => ['response' => 'text'], 'response' => '**a** <b>'], $_POST);
-        self::assertSame('**a** <b>', $processor->getOriginal('response'));
+        self::assertSame(['**a** <b>'], $this->restore($processor, ['R' => $_POST['response']]));
     }
 
     /**
@@ -367,5 +372,20 @@ final class MarkdownPostProcessorTest extends TestCase
         }))->preProcess();
 
         self::assertSame($expected, $calls);
+    }
+
+    /**
+     * @param array<string, string> $savedBodies Text of the created entries per entry type
+     * @return string[] Markdown written to these entries
+     */
+    private function restore(MarkdownPostProcessor $processor, array $savedBodies): array
+    {
+        $id = 0;
+        foreach ($savedBodies as $type => $body) {
+            $processor->recordEntry(++$id, $type, $body);
+        }
+        $processor->restoreMarkdownInDatabase();
+
+        return array_column(FakeDatabase::$updates, 'body');
     }
 }

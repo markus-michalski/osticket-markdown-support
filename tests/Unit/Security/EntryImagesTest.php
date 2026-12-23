@@ -55,6 +55,49 @@ final class EntryImagesTest extends TestCase
         self::assertStringContainsString('id=5&amp;', $html);
     }
 
+    public function testTheAttachmentOfTheEntryIsUsedIfAnotherEntryHasTheSameSource(): void
+    {
+        FakeAttachments::add(4, 8, self::SOURCE, self::KEY);
+        FakeAttachments::add(5, 7, self::SOURCE, self::KEY);
+
+        self::assertStringContainsString('id=5&amp;', $this->createBody(self::SOURCE, 7)->toHtml());
+    }
+
+    /**
+     * osTicket stores long texts as a file and leaves the column empty
+     */
+    public function testTheIdOfTheEntryIsEnoughToFindTheImage(): void
+    {
+        FakeAttachments::add(5, 7, '', self::KEY);
+
+        self::assertStringContainsString('id=5&amp;', $this->createBody(self::SOURCE, 7)->toHtml());
+    }
+
+    /**
+     * An object of another type can have the same ID as the entry
+     */
+    public function testImageOfAnotherObjectTypeGetsNoUrl(): void
+    {
+        FakeAttachments::add(5, 7, self::SOURCE, self::KEY, 'image/png', 'D');
+
+        self::assertStringContainsString('src="cid:', $this->createBody(self::SOURCE, 7)->toHtml());
+    }
+
+    public function testEntriesWithTheSameSourceAreNotAllRead(): void
+    {
+        $source = self::SOURCE . "\n\n![other](/file.php?key=" . self::OTHER_KEY . ')';
+        for ($id = 1; $id <= 20; $id += 2) {
+            FakeAttachments::add($id, $id, $source, self::KEY);
+            FakeAttachments::add($id + 1, $id, $source, self::OTHER_KEY);
+        }
+
+        $html = $this->createBody($source, null)->toHtml();
+
+        self::assertStringContainsString('id=1&amp;', $html);
+        self::assertStringContainsString('id=2&amp;', $html);
+        self::assertSame(2, FakeAttachments::$read);
+    }
+
     public function testOnlyTheImageSourceChanges(): void
     {
         FakeAttachments::add(5, 7, self::SOURCE, self::KEY);
@@ -119,9 +162,17 @@ final class EntryImagesTest extends TestCase
     {
         return [
             'svg' => ['image/svg+xml'],
+            'svg alias' => ['image/svg'],
             'svg with parameter' => ['IMAGE/SVG+XML; charset=utf-8'],
             'html' => ['text/html'],
         ];
+    }
+
+    public function testAttachmentWithoutAFileGetsNoUrl(): void
+    {
+        FakeAttachments::add(5, 7, self::SOURCE, self::KEY, null);
+
+        self::assertStringContainsString('src="cid:', $this->createBody(self::SOURCE, 7)->toHtml());
     }
 
     public function testReferencesInTextStayText(): void
@@ -160,12 +211,17 @@ final class EntryImagesTest extends TestCase
 
     public function testManyImagesNeedOneQuery(): void
     {
-        $source = str_repeat(self::SOURCE . "\n\n", 50);
-        FakeAttachments::add(5, 7, $source, self::KEY);
+        $keys = array_map(static fn (int $i): string => sprintf('Key%029d', $i), range(1, 50));
+        $source = implode("\n\n", array_map(static fn (string $key): string => "![a](/file.php?key=$key)", $keys));
+        foreach ($keys as $i => $key) {
+            FakeAttachments::add($i + 100, 7, $source, $key);
+        }
 
         $html = $this->createBody($source, 7)->toHtml();
 
-        self::assertSame(50, substr_count($html, 'data-cid='));
+        preg_match_all('/&amp;id=(\d+)&amp;[^"]*" data-cid="([^"]+)"/', $html, $matches);
+        self::assertSame(array_map('strval', range(100, 149)), $matches[1]);
+        self::assertSame($keys, $matches[2]);
         self::assertCount(1, FakeAttachments::$queries);
     }
 
