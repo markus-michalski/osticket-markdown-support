@@ -41,13 +41,8 @@ jobs:
           done
 
       - name: Run PHPUnit Tests
-        run: |
-          rm -f build/phpunit-junit.xml
-          vendor/bin/phpunit --testdox --log-junit build/phpunit-junit.xml
-
-      # A call to exit() in tested code ends PHPUnit early with exit code 0
-      - name: Check that the test run is complete
-        run: php tests/bin/check-test-run.php build/phpunit-junit.xml
+        # Fails if the run is cut short: a call to exit() in tested code ends PHPUnit with exit code 0
+        run: composer test:ci
 
   javascript:
     name: JavaScript Tests

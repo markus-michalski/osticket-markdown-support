@@ -174,6 +174,8 @@ Die Test-Suite ist für **GitHub Actions** optimiert:
 # Tests laufen automatisch bei Push/PR auf main/develop
 ```
 
+Die CI führt `composer test:ci` aus: Der Befehl endet mit einem Fehler, wenn der Testlauf vorzeitig abbricht (z. B. durch `exit` im getesteten Code), `phpunit` allein nicht.
+
 **Matrix Testing:**
 - PHP 8.1
 - PHP 8.2

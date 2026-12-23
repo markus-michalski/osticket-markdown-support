@@ -103,7 +103,52 @@ final class ApiTicketMessageTest extends TestCase
      */
     public static function otherFormatProvider(): array
     {
-        return ['text' => ['text'], 'html' => ['html'], 'unknown' => ['rtf'], 'no string' => [['markdown']]];
+        return [
+            'text' => ['text'],
+            'plain' => ['plain'],
+            'txt' => ['TXT'],
+            'html' => ['html'],
+            'unknown' => ['rtf'],
+            'no string' => [['markdown']],
+        ];
+    }
+
+    /**
+     * The API Endpoints plugin accepts short names and does not replace them
+     *
+     * @dataProvider formatAliasProvider
+     */
+    public function testFormatAliasesOfTheApiAreKnown(string $alias, string $format): void
+    {
+        $_POST = ['message' => new \TextThreadEntryBody('text'), 'format' => $alias];
+        $property = new \ReflectionProperty(ThreadEntryHandler::class, 'apiFormat');
+        $property->setAccessible(true);
+
+        $this->handler->onTicketCreateBefore(null, ['message' => $_POST['message']]);
+
+        self::assertSame($format, $property->getValue($this->handler));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function formatAliasProvider(): array
+    {
+        return [
+            'md' => ['md', 'markdown'],
+            'upper case with spaces' => [' MD ', 'markdown'],
+            'plain' => ['plain', 'text'],
+            'txt' => ['txt', 'text'],
+        ];
+    }
+
+    public function testMessageWithMarkdownAliasIsConverted(): void
+    {
+        $_POST = ['message' => new \TextThreadEntryBody('text'), 'format' => 'md'];
+
+        $this->createTicket('text');
+
+        self::assertSame([1 => ['format' => 'markdown', 'body' => 'text']], FakeDatabase::$updates);
     }
 
     /**
@@ -135,6 +180,26 @@ final class ApiTicketMessageTest extends TestCase
         $this->handler->onThreadEntryCreated($this->textEntry(2, self::MARKDOWN));
 
         self::assertSame([2], array_keys(FakeDatabase::$updates));
+    }
+
+    public function testTextNoteBeforeTheMessageIsSkipped(): void
+    {
+        $message = $this->textEntry(2, self::MARKDOWN);
+
+        $this->handler->onTicketCreateBefore(null, ['message' => new \TextThreadEntryBody(self::MARKDOWN)]);
+        $this->handler->onThreadEntryCreated(new FakeThreadEntry(1, 'N', $message->getBody(), 'text'));
+        $this->handler->onThreadEntryCreated($message);
+
+        self::assertSame([2], array_keys(FakeDatabase::$updates));
+    }
+
+    public function testHtmlEntryWithTheSameBodyIsNotConverted(): void
+    {
+        $body = $this->textEntry(1, self::MARKDOWN)->getBody();
+
+        $this->createTicket(self::MARKDOWN, [], new FakeThreadEntry(1, 'M', $body, 'html'));
+
+        self::assertSame([], FakeDatabase::$updates);
     }
 
     public function testMessageOfRejectedTicketIsNotWrittenToAnotherEntry(): void

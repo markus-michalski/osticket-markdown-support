@@ -25,6 +25,9 @@ final class ThreadEntryHandler
     /** Size of the body column (TEXT) in bytes */
     private const MAX_BODY_LENGTH = 65535;
 
+    /** Short format names that the API Endpoints plugin accepts */
+    private const API_FORMAT_ALIASES = ['md' => 'markdown', 'plain' => 'text', 'txt' => 'text'];
+
     private ConfigCache $configCache;
     /** @var object|null Markdown detector with hasMarkdownSyntax() method */
     private ?object $detector;
@@ -77,8 +80,13 @@ final class ThreadEntryHandler
         // The API Endpoints plugin leaves the format in $_POST only
         $format = $vars['format'] ?? $_POST['format'] ?? '';
         if ($format !== '') {
-            $this->apiFormat = is_string($format) ? $this->validateFormat($format) : 'text';
+            $this->apiFormat = is_string($format) ? $this->validateApiFormat($format) : 'text';
         }
+    }
+
+    private function validateApiFormat(string $format): string
+    {
+        return self::API_FORMAT_ALIASES[strtolower(trim($format))] ?? $this->validateFormat($format);
     }
 
     /**

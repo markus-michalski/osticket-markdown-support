@@ -170,6 +170,25 @@ if (!class_exists('TextboxField', false)) {
 }
 
 /**
+ * Mock SectionBreakField class: shows its label and hint, has no value
+ */
+class SectionBreakField extends MockFormField {
+    private $config;
+
+    public function __construct($config) {
+        $this->config = $config;
+    }
+
+    public function get($name) {
+        return $this->config[$name] ?? null;
+    }
+}
+
+if (!class_exists('SectionBreakField', false)) {
+    class_alias(SectionBreakField::class, 'SectionBreakField');
+}
+
+/**
  * Mock VisibilityConstraint class
  */
 class VisibilityConstraint {

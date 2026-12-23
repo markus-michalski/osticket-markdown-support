@@ -39,7 +39,6 @@ $_POST = $post = ['format' => 'markdown', 'response' => '**bold**', 'body' => '*
 $bufferLevel = ob_get_level();
 $plugin->init();
 $plugin->bootstrap();
-$plugin->bootstrap();
 $result = ['postUnchanged' => $_POST === $post, 'buffers' => ob_get_level() - $bufferLevel];
 foreach (['object.view', 'threadentry.created', 'ajax.scp', 'ajax.client'] as $signal) {
     $result[$signal] = count(Signal::getHandlers($signal));
@@ -57,6 +56,37 @@ PHP
         ], $run['result']);
         self::assertSame(1, substr_count($run['log'], "\n"), $run['log']);
         self::assertStringContainsString(self::LOG_MESSAGE, $run['log']);
+    }
+
+    /**
+     * osTicket calls init() on each request for disabled plugins, too, but bootstrap() for active ones only
+     */
+    public function testDisabledPluginLogsNothing(): void
+    {
+        $run = $this->runCode('$plugin->init(); $result = true;');
+
+        self::assertSame('', $run['log']);
+    }
+
+    public function testConfigurationFormExplainsTheProblem(): void
+    {
+        $run = $this->runCode(<<<'PHP'
+$options = (new MarkdownConfig())->getOptions();
+$notice = reset($options);
+$result = [key($options), get_class($notice), $notice->get('label'), $notice->get('hint'), isset($options['enabled'])];
+PHP
+        );
+
+        self::assertSame('missing_dependencies', $run['result'][0]);
+        self::assertStringEndsWith('SectionBreakField', $run['result'][1]);
+        self::assertStringContainsString('inactive', $run['result'][2]);
+        self::assertStringContainsString('composer install --no-dev', $run['result'][3]);
+        self::assertTrue($run['result'][4]);
+    }
+
+    public function testConfigurationFormHasNoNoticeWithDependencies(): void
+    {
+        self::assertArrayNotHasKey('missing_dependencies', (new \MarkdownConfig())->getOptions());
     }
 
     public function testPluginCanBeEnabled(): void

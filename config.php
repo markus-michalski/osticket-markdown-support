@@ -38,7 +38,7 @@ class MarkdownConfig extends PluginConfig {
     function getOptions() {
         list($__, $_N) = self::translate();
 
-        return array(
+        return self::getDependencyNotice($__) + array(
             // Main enable/disable toggle
             'enabled' => new BooleanField(array(
                 'id' => 'enabled',
@@ -106,6 +106,25 @@ class MarkdownConfig extends PluginConfig {
                 // Read-only field
                 'required' => false,
                 'disabled' => true
+            ))
+        );
+    }
+
+    /**
+     * Explain why an active plugin does nothing if the Composer dependencies are missing
+     *
+     * @param callable $__ Translation function
+     * @return array Notice without a value, empty if the dependencies are installed
+     */
+    private static function getDependencyNotice($__) {
+        if (is_file(__DIR__ . '/vendor/autoload.php')) {
+            return array();
+        }
+
+        return array(
+            'missing_dependencies' => new SectionBreakField(array(
+                'label' => $__('Markdown Support is inactive: the vendor folder is missing'),
+                'hint' => $__('Run "composer install --no-dev" in the plugin folder or install the release ZIP, which contains the folder.')
             ))
         );
     }

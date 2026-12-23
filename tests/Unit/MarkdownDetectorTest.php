@@ -249,6 +249,18 @@ class MarkdownDetectorTest extends TestCase
             'brackets' => ['Siehe [Anhang](Seite 3) und [Rechnung](vgl. Mail) oder [ja](nein).'],
             'abbreviation in brackets' => ['[Test](z.B.) und [Version](1.10)'],
             'number sign' => ['Bestellung #4711 ist da. #4712 fehlt.'],
+            'quote and apostrophes' => ["> Klappt das?\n\nWie geht`s? Ich hab`s."],
+            'different list markers' => ["- a\n* b"],
+            'asterisks after a word' => ['abc**def** x'],
+            'asterisks before a word' => ['x **a**b'],
+            'bold over a blank line' => ["**a\n\nb**"],
+            'comment in a shell script' => ["#!/bin/sh\n# start server\nfoo"],
+            'comment in a shell script with CRLF' => ["#!/bin/sh\r\n# start server\r\nfoo"],
+            'comments in a configuration file' => ["# first line\n# second line\nport = 1"],
+            'include directive' => ["# include <stdio.h>\nint x;"],
+            'indented text without second list item' => ["- a\n  more\n  - b\nText"],
+            'list items with two blank lines' => ["- a\n\n\n- b"],
+            'numbers with unindented text' => ["1. Januar\nText\n2. Februar"],
             'English sentence' => ["Hi,\n\nI can't log in since May 1. It says \"error\" (code 5).\n\nThanks - John"],
         ];
     }
@@ -275,21 +287,107 @@ class MarkdownDetectorTest extends TestCase
             'mail link' => ['[Mail](mailto:a@example.com)'],
             'link with title' => ['[Doku](https://example.com/a "Titel")'],
             'heading that starts with a number' => ['# 4711 Bestellung'],
+            'link in angle brackets' => ['[a](<https://example.com>)'],
+            'heading before a blank line' => ["# Title\n\nText"],
+            'heading before a blank line with CRLF' => ["# Title\r\n\r\nText"],
+            'heading before a line with spaces' => ["# Title\n  \nText"],
+            'heading at the end' => ["Text\n\n# Title\r\n"],
+            'second-level heading before text' => ["## Title\nText"],
+            'nested list' => ["- a\n  - b\n- c"],
+            'nested list with CRLF' => ["- a\r\n\t- b\r\n- c"],
+            'list item with continuation line' => ["- a\n  more\n- b"],
+            'ordered list with continuation line' => ["1. eins\n   mehr\n2. zwei"],
+            'list items with paragraphs' => ["1. a\n\n   more\n\n2. b"],
+            'long bold text' => ["**Error** in the log\n\n**Log:\n" . str_repeat("some log line\n", 1000)],
         ];
     }
 
     /**
      * @test
+     * A horizontal rule alone stays below the threshold, also with CRLF
      */
-    public function it_analyzes_long_text_quickly()
+    public function it_scores_a_horizontal_rule_with_crlf()
+    {
+        $this->assertSame(4, $this->detector->getConfidenceScore("---\r\n"));
+    }
+
+    /**
+     * @test
+     * @dataProvider longTextProvider
+     *
+     * preg_last_error() only knows the last pattern, so each one runs on its own
+     */
+    public function it_analyzes_long_text_quickly(string $text)
     {
         $start = microtime(true);
 
-        foreach (['[', '**a ', "- a\n\n\n", "1. a\n", '`', "\n", '*a', '[a](b', '```'] as $part) {
-            $this->detector->getConfidenceScore(str_repeat($part, (int) (65535 / strlen($part))));
-            $this->assertSame(PREG_NO_ERROR, preg_last_error(), $part);
+        foreach ($this->patternsProperty()->getValue($this->detector) as $name => $config) {
+            $this->assertNotFalse(preg_match_all($config['pattern'], $text), $name . ': ' . preg_last_error());
         }
 
-        $this->assertLessThan(2.0, microtime(true) - $start);
+        $this->assertLessThan(1.0, microtime(true) - $start);
+    }
+
+    public static function longTextProvider(): array
+    {
+        $texts = [
+            'long bold line' => ['**' . str_repeat('a', 65000) . '**'],
+            'long bold paragraph' => ['**' . str_repeat("line\n", 13000) . '**'],
+            'long italic line' => ['*' . str_repeat('a', 65000) . '*'],
+            'long inline code' => ['`' . str_repeat("a\n", 32000) . '`'],
+            'long code block' => ["```\n" . str_repeat("a `b\n", 13000) . '```'],
+            'long heading' => ['# ' . str_repeat('a', 65000)],
+            'heading before spaces' => ["# a\n" . str_repeat(' ', 65000) . 'b'],
+            'long list item' => ['- ' . str_repeat('a', 65000) . "\n- b"],
+            'long continuation line' => ["- a\n  " . str_repeat('a ', 32000) . "\n- b"],
+            'many continuation lines' => ["- a\n" . str_repeat("  a\n", 16000) . '- b'],
+            'many ordered continuation lines' => ["1. a\n" . str_repeat("  a\n\n", 13000) . '2. b'],
+            'list before spaces' => ["- a\n" . str_repeat(' ', 65000)],
+            'long link' => ['[' . str_repeat('a', 30000) . '](' . str_repeat('a.b/', 8000) . ')'],
+        ];
+        $parts = ['[', '**a ', "- a\n\n\n", "- a\n  b\n", "1. a\n", "1. a\n  b\n", '`', "\n", '*a', '[a](b', '```', "# a\n", ' '];
+        foreach ($parts as $part) {
+            $texts['repeated ' . json_encode($part)] = [str_repeat($part, (int) (65535 / strlen($part)))];
+        }
+
+        return $texts;
+    }
+
+    /**
+     * @test
+     */
+    public function it_logs_a_pattern_that_cannot_be_evaluated()
+    {
+        $this->patternsProperty()->setValue($this->detector, [
+            'broken' => ['pattern' => '/^(?:a+)+$/', 'weight' => 50],
+            'bold' => ['pattern' => '/\*\*b\*\*/', 'weight' => 10],
+        ]);
+        $text = str_repeat('a', 64) . ' **b**';
+        $log = tempnam(sys_get_temp_dir(), 'log');
+        $originalLog = ini_set('error_log', $log);
+        $originalLimit = ini_set('pcre.backtrack_limit', '100');
+
+        try {
+            $score = $this->detector->getConfidenceScore($text);
+            $features = $this->detector->analyzeFeatures($text);
+            $messages = file_get_contents($log);
+        } finally {
+            ini_set('pcre.backtrack_limit', (string) $originalLimit);
+            ini_set('error_log', (string) $originalLog);
+            unlink($log);
+        }
+
+        $this->assertSame(10, $score);
+        $this->assertSame(['bold'], array_keys($features));
+        $this->assertStringContainsString('[Markdown-Support] Markdown pattern "broken" failed', $messages);
+        $this->assertStringNotContainsString('aaa', $messages);
+    }
+
+    private function patternsProperty(): \ReflectionProperty
+    {
+        $property = new \ReflectionProperty(\MarkdownDetector::class, 'patterns');
+        $property->setAccessible(true);
+
+        return $property;
     }
 }

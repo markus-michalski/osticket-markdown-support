@@ -46,6 +46,10 @@ Plural-Forms: nplurals=2; plural=(n != 1);
   'Installed Version' => 'Installierte Version',
   'Currently installed version (automatically updated)' => 'Aktuell installierte Version (wird automatisch aktualisiert)',
 
+  // Missing Composer dependencies
+  'Markdown Support is inactive: the vendor folder is missing' => 'Markdown-Unterstützung ist inaktiv: Der Ordner vendor fehlt',
+  'Run "composer install --no-dev" in the plugin folder or install the release ZIP, which contains the folder.' => 'Führe "composer install --no-dev" im Plugin-Ordner aus oder installiere das Release-ZIP, das den Ordner enthält.',
+
   // Error messages
   'Auto-convert requires Markdown Support to be enabled' => 'Automatische Konvertierung erfordert, dass Markdown-Unterstützung aktiviert ist',
 );

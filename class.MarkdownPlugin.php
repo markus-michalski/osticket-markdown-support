@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Markdown Support Plugin for osTicket 1.18.x
+ * Markdown Support Plugin for osTicket 1.18.0–1.18.5
  *
  * Adds Markdown formatting support for ticket threads using a reflection-based
  * approach that doesn't require core file modifications.
@@ -92,15 +92,9 @@ class MarkdownPlugin extends Plugin
 
         Signal::connect('model.deleted', [$this, 'onModelDeleted'], 'Plugin');
 
-        if (!self::hasDependencies()) {
-            error_log(
-                '[Markdown-Support] vendor/autoload.php not found. '
-                . 'Run `composer install --no-dev` in the plugin folder. The plugin stays inactive.'
-            );
-            return;
+        if (self::hasDependencies()) {
+            Signal::connect('threadentry.created', [$this->threadEntryHandler, 'keepSourceOfEditedEntry']);
         }
-
-        Signal::connect('threadentry.created', [$this->threadEntryHandler, 'keepSourceOfEditedEntry']);
     }
 
     /**
@@ -108,8 +102,12 @@ class MarkdownPlugin extends Plugin
      */
     public function bootstrap(): void
     {
-        // Already logged by init()
+        // Not logged by init(), which also runs if the plugin is disabled
         if (!self::hasDependencies()) {
+            error_log(
+                '[Markdown-Support] vendor/autoload.php not found. '
+                . 'Run `composer install --no-dev` in the plugin folder. The plugin stays inactive.'
+            );
             return;
         }
 

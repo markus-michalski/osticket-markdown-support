@@ -12,7 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - CI fails when the PHPUnit run is cut short, for example by `exit` in tested code
-- Markdown auto-detection needs a clearer signal, also in web forms: lists need at least two items, and italic text, inline code, quotes or horizontal rules alone are no longer enough
+- Markdown auto-detection needs a clearer signal, also in web forms: lists need at least two items of the same level (nested items and indented lines can be between them), a heading with a single `#` needs a blank line or the end of the text after it, and italic text, inline code, quotes or horizontal rules alone are no longer enough
+- With auto-convert on, tickets created over the API are now converted, too; send the format `text` for machine-generated text that has to stay as it is
+- Plain-text API messages with the format `html` stay text, and HTML API messages with the format `markdown` stay HTML; so far only the format of the stored entry was changed
+- API messages over 65,535 bytes stay text
 
 ### Deprecated
 - Nothing yet
@@ -21,9 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nothing yet
 
 ### Fixed
-- An installation from Git without `composer install` no longer stops osTicket with a fatal error; the plugin logs the reason and stays inactive, and existing Markdown entries show their source
+- An installation from Git without `composer install` no longer stops osTicket with a fatal error; the plugin stays inactive, gives the reason in the PHP error log and in its configuration form, and existing Markdown entries show their source. Entries edited in this state become text entries. The "Require Markdown Plugin" check of the API Endpoints plugin still passes in this state, as it already does for a disabled plugin
 - Editor assets are no longer appended to PDF print output or other output that is not an HTML document
-- Markdown auto-detection works for tickets created over the JSON and XML API; with detection or an explicit `markdown` format the message is stored as written, so headings, quotes and blank lines are kept
+- Markdown auto-detection works for tickets created over the JSON and XML API; with detection or an explicit `markdown` format, headings, quotes and blank lines are kept. JSON messages are stored as written, except for emoji, which osTicket removes. In XML messages, osTicket removes spaces and line breaks next to entities such as `&gt;` and `&amp;` before the plugin gets the text: put the message in a CDATA section. In XML requests over 4 KB, single spaces or line breaks can be lost even then, so use JSON for long messages
+- The short format names of the API Endpoints plugin (`md`, `plain` and `txt`) are recognized for API messages
 
 ### Security
 - Nothing yet
