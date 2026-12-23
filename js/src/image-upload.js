@@ -6,6 +6,7 @@
 
 import { $ } from './globals.js';
 import { debugLog, insertTextAtCursor, replacePlaceholder } from './utils.js';
+import { t } from './i18n.js';
 
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/bmp'];
 
@@ -134,7 +135,7 @@ function updateUploadUrl(editor) {
 function uploadImage(editor, file) {
     editor.uploadCounter++;
     const uploadId = editor.uploadCounter;
-    const placeholder = `![Uploading image-${uploadId}...]()`;
+    const placeholder = `![${t('Uploading image...')} ${uploadId}]()`;
 
     insertTextAtCursor(editor, placeholder);
     showUploadProgress(editor, uploadId);
@@ -147,7 +148,7 @@ function uploadImage(editor, file) {
         debugLog('CSRF token not found - upload aborted', 'ERROR');
         replacePlaceholder(editor, placeholder, '');
         hideUploadProgress(editor, uploadId);
-        showUploadError(editor, 'Upload failed: Security token not found. Please reload the page.');
+        showUploadError(editor, t('Upload failed: Security token not found. Please reload the page.'));
         return;
     }
 
@@ -195,7 +196,7 @@ function handleUploadSuccess(editor, response, placeholder, uploadId) {
 
     const keys = Object.keys(response);
     if (keys.length === 0) {
-        replacePlaceholder(editor, placeholder, '![Upload failed]()');
+        replacePlaceholder(editor, placeholder, `![${t('Upload failed')}]()`);
         return;
     }
 
@@ -224,7 +225,7 @@ function handleUploadSuccess(editor, response, placeholder, uploadId) {
 function handleUploadError(editor, xhr, placeholder, uploadId) {
     hideUploadProgress(editor, uploadId);
 
-    let errorMsg = 'Upload failed';
+    let errorMsg = t('Upload failed');
     try {
         const resp = JSON.parse(xhr.responseText);
         if (resp.error) errorMsg = String(resp.error).substring(0, 200);
@@ -246,9 +247,12 @@ function showUploadProgress(editor, uploadId) {
     if (!editor.container) return;
     const $indicator = $('<div>', {
         class: 'markdown-upload-indicator',
-        'data-upload-id': uploadId,
-        html: '<span class="markdown-upload-spinner"></span> <span class="markdown-upload-text">Uploading image...</span>'
-    });
+        'data-upload-id': uploadId
+    }).append(
+        $('<span>', { class: 'markdown-upload-spinner' }),
+        ' ',
+        $('<span>', { class: 'markdown-upload-text', text: t('Uploading image...') })
+    );
     editor.container.append($indicator);
 }
 
@@ -280,7 +284,7 @@ export function showUploadError(editor, message) {
  */
 export function triggerImageFileDialog(editor) {
     if (!editor.uploadUrl) {
-        showUploadError(editor, 'Image upload not available \u2014 no draft context found.');
+        showUploadError(editor, t('Image upload is not available for this field.'));
         return;
     }
 

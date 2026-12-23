@@ -23,8 +23,18 @@ final class AssetInjector
     private string $pluginUrl;
     private ConfigCache $configCache;
 
-    public function __construct(string $pluginUrl, ConfigCache $configCache)
+    /** @var callable(string): string */
+    private $translate;
+
+    /**
+     * @param callable(string): string|null $translate Called when the page is sent, because
+     *     osTicket does not know the language of the user before
+     */
+    public function __construct(string $pluginUrl, ConfigCache $configCache, ?callable $translate = null)
     {
+        $this->translate = $translate ?? static function (string $text): string {
+            return $text;
+        };
         $this->pluginUrl = rtrim($pluginUrl, '/');
         $this->configCache = $configCache;
     }
@@ -154,10 +164,11 @@ final class AssetInjector
             'previewApiUrl' => $previewApiUrl,
             // Other rich text fields of clients are saved as HTML
             'compactEditors' => self::isAgentPage(),
+            'texts' => array_combine(EditorTexts::ALL, array_map($this->translate, EditorTexts::ALL)),
         ];
 
         return '<script>' . "\n"
-            . 'window.osTicketMarkdownConfig = ' . json_encode($config, JSON_UNESCAPED_SLASHES) . ';' . "\n"
+            . 'window.osTicketMarkdownConfig = ' . json_encode($config, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) . ';' . "\n"
             . '</script>' . "\n";
     }
 

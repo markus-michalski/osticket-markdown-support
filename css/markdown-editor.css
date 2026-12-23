@@ -749,33 +749,6 @@
     }
 }
 
-/* Error State */
-.markdown-preview.error {
-    border: 1px solid #dc3545;
-    background: #fff5f5;
-}
-
-.markdown-preview.error::before {
-    content: '⚠ Preview konnte nicht geladen werden';
-    display: block;
-    padding: 12px;
-    color: #dc3545;
-    font-weight: 600;
-    text-align: center;
-}
-
-/* Dark Mode Error State */
-@media (prefers-color-scheme: dark) {
-    .markdown-preview.error {
-        border-color: #dc3545;
-        background: #2d1e1e;
-    }
-
-    .markdown-preview.error::before {
-        color: #ff6b6b;
-    }
-}
-
 /* ============================================
    Image Upload - Drop Zone & Progress
    ============================================ */

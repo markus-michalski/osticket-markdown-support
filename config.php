@@ -150,7 +150,8 @@ class MarkdownConfig extends PluginConfig {
             : $this->get('enabled');
 
         if ($auto_convert && !$enabled) {
-            $errors['auto_convert_to_markdown'] = 'Auto-convert requires Markdown Support to be enabled';
+            list($__) = self::translate();
+            $errors['auto_convert_to_markdown'] = $__('Auto-convert requires Markdown Support to be enabled');
             return false;
         }
 

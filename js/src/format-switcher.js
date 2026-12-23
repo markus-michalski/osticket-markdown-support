@@ -4,6 +4,7 @@
 
 import { $ } from './globals.js';
 import { debugLog } from './utils.js';
+import { t } from './i18n.js';
 
 /**
  * Create standalone format switcher (placed before textarea)
@@ -23,7 +24,7 @@ export function createFormatSwitcherStandalone(editor) {
     });
 
     const $label = $('<label>', {
-        text: 'Format: ',
+        text: t('Format') + ': ',
         css: {
             'font-weight': 'bold',
             'margin-right': '10px',
@@ -33,7 +34,7 @@ export function createFormatSwitcherStandalone(editor) {
 
     const $select = $('<select>', {
         class: 'format-switcher-select',
-        'aria-label': 'Select input format',
+        'aria-label': t('Select input format'),
         css: {
             'padding': '1px 30px 6px 10px',
             'border': '1px solid #ccc',
@@ -81,7 +82,7 @@ export function createFormatSwitcher(editor) {
 
     const select = $('<select>', {
         class: 'format-switcher-select',
-        'aria-label': 'Select input format',
+        'aria-label': t('Select input format'),
         change: (e) => editor.switchFormat(e.target.value)
     });
 

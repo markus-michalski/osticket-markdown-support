@@ -5,6 +5,7 @@
  */
 
 import { debugLog } from './utils.js';
+import { t } from './i18n.js';
 
 /**
  * Wraps selected text with prefix and suffix
@@ -73,8 +74,8 @@ export function insertLink(editor) {
     const text = textarea.value;
     const selection = text.substring(start, end);
 
-    const linkText = selection || 'Link Text';
-    const url = prompt('URL eingeben:', 'https://');
+    const linkText = selection || t('Link Text');
+    const url = prompt(t('Enter the URL:'), 'https://');
     if (url && url !== 'https://') {
         const link = `[${linkText}](${url})`;
         textarea.value = text.substring(0, start) + link + text.substring(end);
@@ -90,8 +91,8 @@ export function insertLink(editor) {
  * @param {object} editor - MarkdownEditor instance
  */
 export function insertCodeBlock(editor) {
-    const language = prompt('Programmiersprache (optional):', 'javascript') || '';
-    wrapSelection(editor, '```' + language + '\n', '\n```', 'code here');
+    const language = prompt(t('Programming language (optional):'), 'javascript') || '';
+    wrapSelection(editor, '```' + language + '\n', '\n```', t('code here'));
 }
 
 /**
@@ -107,7 +108,7 @@ export function insertList(editor, type) {
     const text = textarea.value;
     const selection = text.substring(start, end);
 
-    const lines = selection ? selection.split('\n') : ['List Item'];
+    const lines = selection ? selection.split('\n') : [t('List Item')];
     const prefix = type === 'ul' ? '- ' : '1. ';
     const list = lines.map((line, index) => {
         if (type === 'ol') {
@@ -134,7 +135,7 @@ export function insertBlockquote(editor) {
     const text = textarea.value;
     const selection = text.substring(start, end);
 
-    const lines = selection ? selection.split('\n') : ['Quote'];
+    const lines = selection ? selection.split('\n') : [t('Quote')];
     const quote = lines.map(line => `> ${line}`).join('\n');
 
     textarea.value = text.substring(0, start) + quote + text.substring(end);
@@ -175,11 +176,11 @@ export function setupKeyboardShortcuts(editor) {
         switch (e.key.toLowerCase()) {
             case 'b':
                 e.preventDefault();
-                wrapSelection(editor, '**', '**', 'bold text');
+                wrapSelection(editor, '**', '**', t('bold text'));
                 break;
             case 'i':
                 e.preventDefault();
-                wrapSelection(editor, '*', '*', 'italic text');
+                wrapSelection(editor, '*', '*', t('italic text'));
                 break;
             case 'k':
                 e.preventDefault();

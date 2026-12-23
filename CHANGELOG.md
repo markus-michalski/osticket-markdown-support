@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Images that clients upload in the Markdown editor are kept when the ticket or reply is saved
 - Selecting another help topic keeps the Markdown text of a new ticket
 - With rich text disabled in osTicket, emails contain the Markdown text instead of HTML tags
+- All texts of the editor are translated into the user's language, so far some were always English and others always German; the German translation is complete
+- The German translation is also used with osTicket's language pack `de`; it was only found for the locale `de_DE`
 
 ### Security
 - Nothing yet

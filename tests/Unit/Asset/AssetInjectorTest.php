@@ -233,4 +233,23 @@ final class AssetInjectorTest extends TestCase
 
         $this->assertStringContainsString('"previewApiUrl":"/ajax.php/markdown/preview"', $html);
     }
+
+    /** @test */
+    public function editor_texts_are_translated_when_the_page_is_sent(): void
+    {
+        $language = 'en';
+        $injector = new AssetInjector(
+            '/plugins/markdown-support',
+            $this->configCache,
+            static function (string $text) use (&$language): string {
+                return $language . ':' . $text . '</script>';
+            }
+        );
+        $language = 'de';
+
+        $html = $injector->getAssetsHtml();
+
+        $this->assertStringContainsString('"Preview":"de:Preview', $html);
+        $this->assertSame(2, substr_count($html, '</script>'), 'a text must not end the script');
+    }
 }

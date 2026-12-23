@@ -169,7 +169,14 @@ class MarkdownPlugin extends Plugin
         $pluginUrl = $this->getPluginUrl();
 
         $this->corePatcher = new CorePatcher($this->getIncludeDir());
-        $this->assetInjector = new AssetInjector($pluginUrl, ConfigCache::getInstance());
+        $this->assetInjector = new AssetInjector(
+            $pluginUrl,
+            ConfigCache::getInstance(),
+            static function (string $text): string {
+                [$translate] = \MarkdownConfig::translate();
+                return (string) $translate($text);
+            }
+        );
         $this->postProcessor = new MarkdownPostProcessor(
             [WebForms::class, 'getMessageFieldName'],
             [WebForms::class, 'isRichTextEnabled']
