@@ -66,6 +66,10 @@ function convertNode(node) {
             const src = node.getAttribute('src');
             return src ? `![${node.getAttribute('alt') || ''}](${src})` : '';
         }
+        case 'iframe': case 'video': case 'audio': {
+            const src = node.getAttribute('src') || node.querySelector('source')?.getAttribute('src');
+            return src ? `[${src}](${src})` : '';
+        }
         case 'script': case 'style': case 'template': case 'noscript':
             return '';
         default:

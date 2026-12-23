@@ -115,21 +115,29 @@ export function createFormatSwitcher(editor) {
 }
 
 /**
- * Add a hidden field with the format of this editor's content, which can still
- * be HTML in Markdown mode, see convertContentToMarkdown()
+ * Whether PHP can assign the format to the field
+ *
+ * It changes names with dots or spaces and reads brackets as arrays.
+ *
+ * @param {string|undefined} name
+ */
+export function canSendFormat(name) {
+    return /^[^\s.[\]]+$/.test(name || '');
+}
+
+/**
+ * Add a hidden field with the format of this editor's content
  *
  * @param {object} editor - MarkdownEditor instance
  */
 export function ensureFormatField(editor) {
     const name = editor.textarea.attr('name');
-    // PHP cannot read a field name with brackets as an array key
-    if (!name || name.includes('[')) return;
+    if (!canSendFormat(name)) return;
 
     if (!editor.formatField) {
         editor.formatField = $('<input>', { type: 'hidden', name: `format[${name}]` });
         getEditorElement(editor).after(editor.formatField);
     }
-    const format = !editor.savesMarkdown && editor.containsHtml ? 'html' : editor.currentFormat;
-    editor.formatField.val(format);
-    debugLog(`Set format of field ${name} to "${format}"`, 'DEBUG');
+    editor.formatField.val(editor.currentFormat);
+    debugLog(`Set format of field ${name} to "${editor.currentFormat}"`, 'DEBUG');
 }

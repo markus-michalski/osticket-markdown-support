@@ -283,8 +283,7 @@ final class ThreadEntryHandlerTest extends TestCase
         return [
             'own field' => [['response' => 'text', 'note' => 'markdown'], 'R', 'text'],
             'format of another entry type' => [['note' => 'markdown'], 'M', null],
-            'only editor in the form, edited entry' => [['body' => 'markdown'], 'R', 'markdown'],
-            'other field' => [['comments' => 'markdown'], 'N', null],
+            'other field' => [['body' => 'markdown'], 'R', null],
         ];
     }
 
@@ -323,6 +322,10 @@ final class ThreadEntryHandlerTest extends TestCase
                 ['format' => ['response' => 'html'], 'response' => $markdown, 'note' => 'note'],
                 [],
             ],
+            'other field without entry type has a format' => [
+                ['format' => ['1234567890abcd' => 'html'], 'response' => $markdown],
+                [1 => ['format' => 'markdown']],
+            ],
             'message copied by osTicket from a field with a format' => [
                 ['format' => ['1234567890abcd' => 'html'], '1234567890abcd' => $markdown, 'message' => $markdown],
                 [],
@@ -332,6 +335,18 @@ final class ThreadEntryHandlerTest extends TestCase
                 [],
             ],
         ];
+    }
+
+    public function testHtmlEntryRewrittenInMarkdownKeepsItsStructure(): void
+    {
+        $markdown = "# T\n\n- a\n- b";
+        $_POST = ['format' => ['body' => 'markdown'], 'body' => $markdown];
+        $processor = new MarkdownPostProcessor();
+        $processor->preProcess();
+
+        $this->process([new FakeThreadEntry(9, 'N', $_POST['body'])], $processor);
+
+        self::assertSame([9 => ['body' => $markdown, 'format' => 'markdown']], FakeDatabase::$updates);
     }
 
     public function testEditedMarkdownEntryKeepsItsSource(): void

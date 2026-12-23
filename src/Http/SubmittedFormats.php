@@ -32,31 +32,26 @@ final class SubmittedFormats
     }
 
     /**
-     * Get the format for a created thread entry, an empty string if there is none
-     *
-     * The text of an edited entry is called body, whatever the type of the entry is.
+     * Get the format of the field for an entry type, an empty string if there is none
      */
     public static function ofEntryType(string $type): string
     {
-        $field = self::FIELD_BY_TYPE[$type] ?? '';
-
-        return self::ofField(self::arePerField() && !isset($_POST['format'][$field]) ? 'body' : $field);
+        return self::ofField(self::FIELD_BY_TYPE[$type] ?? '');
     }
 
     /**
-     * Get the submitted fields whose name does not tell whether they become a thread entry
+     * Get the names of the fields that can contain Markdown
      *
      * osTicket names most fields of its web forms with a hash, for example the message
-     * of a ticket or the description of a task, see FormField::getFormName(). Custom
-     * rich text fields are included: osTicket always shows them as HTML.
+     * of a ticket or the description of a task, see FormField::getFormName().
      *
      * @return string[]
      */
-    public static function getFieldsWithoutEntryType(): array
+    public static function getFields(): array
     {
-        $names = self::arePerField() ? array_map('strval', array_keys($_POST['format'])) : [];
-
-        return array_values(preg_grep('/^(?:comments|[0-9a-f]{14}|[0-9a-f]{16})$/D', $names));
+        return self::arePerField()
+            ? array_map('strval', array_keys($_POST['format']))
+            : ['response', 'note', 'message'];
     }
 
     /**

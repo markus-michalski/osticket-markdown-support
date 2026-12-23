@@ -204,6 +204,13 @@ test('the text of a field that is still in the page is not copied', () => {
     assert.equal($(second).val(), '');
 });
 
+test('fields whose format cannot be sent keep the editor of osTicket', () => {
+    for (const name of ['trans[de][description]', 'a.b', 'a b', '']) {
+        const { $ } = setup(`<form><textarea name="${name}" class="richtext"></textarea></form>`);
+        assert.equal(start($), undefined);
+    }
+});
+
 async function switchTo(editor, format) {
     editor.switchFormat(format);
     for (let i = 0; i < 100 && (editor.busy || editor.rendering || editor.currentFormat !== format); i++) await wait(20);
@@ -226,7 +233,7 @@ test('empty compact editors send the selected format', async () => {
 
 test('compact editors with content start in HTML format', async () => {
     const html = '<p><strong>a</strong></p>';
-    for (const [name, text, format] of [['1234567890abcdef', '**a**', 'markdown'], ['comments', '**a**', 'markdown'], ['body', html, 'html']]) {
+    for (const name of ['1234567890abcd', '1234567890abcdef', 'comments', 'body', 'signature']) {
         const { $ } = setup(`<form><div class="redactor-box"><textarea name="${name}" class="richtext">${html}</textarea></div></form>`);
         const editor = start($);
         assert.equal(editor.currentFormat, 'html');
@@ -235,9 +242,9 @@ test('compact editors with content start in HTML format', async () => {
         assert.deepEqual(sent($), [`format[${name}]=html`]);
 
         await switchTo(editor, 'markdown');
-        assert.equal(editor.textarea.val(), text);
+        assert.equal(editor.textarea.val(), '**a**');
         assert.equal($('.format-switcher-select').length, 1);
-        assert.deepEqual(sent($), [`format[${name}]=${format}`]);
+        assert.deepEqual(sent($), [`format[${name}]=markdown`]);
 
         await switchTo(editor, 'html');
         assert.deepEqual(sent($), [`format[${name}]=html`]);

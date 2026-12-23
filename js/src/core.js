@@ -20,9 +20,6 @@ import {
     insertList, insertBlockquote, insertHorizontalRule, setupKeyboardShortcuts
 } from './text-actions.js';
 
-/** Fields whose Markdown is converted on the server, see SubmittedFormats::getFieldsWithoutEntryType() */
-const CONVERTED_FIELDS = /^(?:comments|[0-9a-f]{14}|[0-9a-f]{16})$/;
-
 export class MarkdownEditor {
 
     constructor(textarea, options = {}) {
@@ -53,8 +50,7 @@ export class MarkdownEditor {
         this.toolbar = null;
         this.previewPane = null;
         this.debounceTimer = null;
-        // osTicket saves the other fields as HTML, for example signatures
-        this.savesMarkdown = !this.options.compact || CONVERTED_FIELDS.test(this.textarea.attr('name') || '');
+        // Compact editors belong to fields that are often saved as HTML, for example custom ticket fields
         this.currentFormat = this.options.replaces?.currentFormat
             || (this.options.compact && this.hasHtmlContent() ? 'html' : globalConfig.defaultFormat)
             || 'markdown';
@@ -205,16 +201,10 @@ export class MarkdownEditor {
         return this.textarea.hasClass('richtext') && this.textarea.val().trim() !== '';
     }
 
-    /**
-     * The content stays HTML if osTicket could not save the Markdown
-     */
     convertContentToMarkdown() {
         if (!this.containsHtml) return;
 
-        const markdown = this.htmlToMarkdown(this.textarea.val());
-        if (!this.savesMarkdown && markdown.trim() !== '') return;
-
-        this.textarea.val(markdown);
+        this.textarea.val(this.htmlToMarkdown(this.textarea.val()));
         this.containsHtml = false;
     }
 
@@ -278,6 +268,7 @@ export class MarkdownEditor {
         this.currentFormat = newFormat;
         const switchId = ++this.formatSwitches;
         if (this.container) this.container.attr('data-format', newFormat);
+        if (this.formatField) this.ensureFormatField();
 
         this.textarea.removeClass('markdown-active markdown-textarea');
         this.textarea.removeAttr('data-markdown-enabled');
@@ -357,9 +348,6 @@ export class MarkdownEditor {
                 this.renderPreview();
             }
         }
-
-        // The content decides on the format, so this comes after its conversion
-        if (this.formatField) this.ensureFormatField();
 
         this.textarea.trigger('formatChanged', [oldFormat, newFormat]);
         debugLog(`Format switch complete: ${oldFormat} → ${newFormat}`, 'DEBUG');

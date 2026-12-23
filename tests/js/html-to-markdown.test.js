@@ -7,6 +7,7 @@ const cases = {
     'headings and paragraphs': ['<h2>Title</h2><p>One</p><p>Two</p>', '## Title\n\nOne\n\nTwo'],
     'inline formatting': ['<p><b>a</b> <strong>b</strong> <i>c</i> <em>d</em> <code>e</code></p>', '**a** **b** *c* *d* `e`'],
     'links and images': ['<a href="https://x.y">t</a> <img alt="i" src="cid:1"><img src="/f.png">', '[t](https://x.y) ![i](cid:1)![](/f.png)'],
+    'media become links': ['<p><iframe src="https://x.y/1"></iframe></p><video><source src="/v.mp4"></video><audio></audio>', '[https://x.y/1](https://x.y/1)\n\n[/v.mp4](/v.mp4)'],
     'line breaks and rules': ['a<br>b<hr>c', 'a\nb\n\n---\n\nc'],
     'lists': ['<ul><li>a</li><li><b>b</b></li></ul><ol><li>c</li><li>d</li></ol>', '- a\n- **b**\n\n1. c\n2. d'],
     'nested lists': ['<ul><li>a<ul><li>b</li></ul></li></ul>', '- a\n    - b'],

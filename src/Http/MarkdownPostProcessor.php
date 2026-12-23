@@ -73,8 +73,7 @@ final class MarkdownPostProcessor
         });
 
         // A single format applies to all fields and changes with the first one
-        $names = array_merge(['response', 'note', 'message'], SubmittedFormats::getFieldsWithoutEntryType());
-        $fields = array_filter($names, static function (string $field): bool {
+        $fields = array_filter(SubmittedFormats::getFields(), static function (string $field): bool {
             return SubmittedFormats::ofField($field) === 'markdown';
         });
 
@@ -137,8 +136,7 @@ final class MarkdownPostProcessor
      * Called from the threadentry.created signal handler. One request can create
      * several entries (reply, note, system notes), so an entry only counts when its
      * text belongs to the submitted field for its type. Only if this field was empty,
-     * the entry can come from a field whose name does not tell the type. Other entries
-     * stay untouched.
+     * the entry can come from a field with another name. Other entries stay untouched.
      */
     public function recordEntry(int $entryId, string $type, string $savedBody): void
     {

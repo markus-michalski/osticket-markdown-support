@@ -252,16 +252,6 @@ final class MarkdownPostProcessorTest extends TestCase
         self::assertSame(['response' => 'html'], $_POST['format']);
     }
 
-    public function testFormatsOfOtherFieldsAreKept(): void
-    {
-        $_SERVER['REQUEST_METHOD'] = 'POST';
-        $_POST = ['format' => ['body' => 'markdown'], 'body' => '**a**'];
-
-        $this->processor->preProcess();
-
-        self::assertSame(['format' => ['body' => 'markdown'], 'body' => '**a**'], $_POST);
-    }
-
     public function testFieldFormatsThatAreNotTextAreIgnored(): void
     {
         $_SERVER['REQUEST_METHOD'] = 'POST';
@@ -279,8 +269,10 @@ final class MarkdownPostProcessorTest extends TestCase
      *           ["1234567890abcd"]
      *           ["1234567890abcdef"]
      *           ["comments"]
+     *           ["body"]
+     *           ["signature"]
      */
-    public function testFieldsWithoutEntryTypeAreConverted(string $name): void
+    public function testEveryFieldInMarkdownFormatIsConverted(string $name): void
     {
         $_SERVER['REQUEST_METHOD'] = 'POST';
         $_POST = ['format' => [$name => 'markdown'], $name => "# T\n\n- a\n- b"];
@@ -289,22 +281,6 @@ final class MarkdownPostProcessorTest extends TestCase
 
         self::assertStringContainsString('<li>a</li>', $_POST[$name]);
         self::assertSame("# T\n\n- a\n- b", $this->processor->getOriginal($name));
-    }
-
-    /**
-     * @testWith ["title"]
-     *           ["signature"]
-     *           ["1234567890abcde"]
-     *           ["1234567890abcg"]
-     */
-    public function testOtherFieldsAreNotConverted(string $name): void
-    {
-        $_SERVER['REQUEST_METHOD'] = 'POST';
-        $_POST = $post = ['format' => [$name => 'markdown'], $name => '**a**'];
-
-        $this->processor->preProcess();
-
-        self::assertSame($post, $_POST);
     }
 
     public function testRequestVariablesAreConvertedOnlyIfTheyAreTheSameText(): void

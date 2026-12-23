@@ -130,19 +130,6 @@ test('existing HTML content is converted when the editor starts', async () => {
     assert.deepEqual(received, ['<p>a <strong>b</strong></p>']);
 });
 
-test('compact editors keep HTML content that cannot be saved as Markdown', async () => {
-    const html = '<p style="color: red">a <u>b</u></p>';
-    const { editor, received } = createEditor(renderParagraph, { content: html, options: { compact: true } });
-    assert.equal(editor.currentFormat, 'html');
-    assert.equal(editor.textarea.val(), html);
-    editor.switchFormat('markdown');
-    await waitFor(() => editor.currentFormat === 'markdown');
-    assert.equal(editor.textarea.val(), html);
-    editor.switchFormat('html');
-    await waitFor(() => received.length > 0);
-    assert.deepEqual(received, [html]);
-});
-
 test('an editor that starts with HTML can be switched to Markdown', async () => {
     const { editor } = createEditor(renderParagraph, { content: '<p><b>a</b></p>', defaultFormat: 'html' });
     editor.switchFormat('markdown');

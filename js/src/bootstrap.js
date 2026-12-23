@@ -5,6 +5,7 @@
 import { $ } from './globals.js';
 import { debugLog } from './utils.js';
 import { MarkdownEditor } from './core.js';
+import { canSendFormat } from './format-switcher.js';
 
 /**
  * Register jQuery plugin $.fn.markdownEditor
@@ -72,6 +73,9 @@ export function initializeEditor($textarea) {
 
     const name = $textarea.attr('name');
     const compact = !$textarea.is(primarySelectors.join(','));
+    // Without a format, the Markdown would be saved as HTML, for example in translations
+    if (compact && !canSendFormat(name)) return;
+
     debugLog(`Initializing editor for textarea: ${name} (compact: ${compact})`, 'INFO');
     $textarea.markdownEditor({
         previewPosition: 'bottom',

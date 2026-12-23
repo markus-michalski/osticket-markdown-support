@@ -118,9 +118,7 @@ final class ThreadEntryHandler
         }
 
         // Auto-convert to Markdown if enabled
-        if ($this->shouldAutoConvert($entry)) {
-            $this->autoConvertToMarkdown($entry);
-        }
+        $this->autoConvertToMarkdown($entry);
     }
 
     private function isApiMessage(object $entry): bool
@@ -243,51 +241,36 @@ final class ThreadEntryHandler
     }
 
     /**
-     * Check if auto-conversion should be applied
-     */
-    private function shouldAutoConvert(object $entry): bool
-    {
-        // Only if enabled in config
-        if (!$this->configCache->get('auto_convert_to_markdown', false)) {
-            return false;
-        }
-
-        // Only if format was not explicitly set
-        if (SubmittedFormats::arePerField()) {
-            return SubmittedFormats::ofEntryType($this->getEntryType($entry)) === ''
-                && SubmittedFormats::getFieldsWithoutEntryType() === [];
-        }
-
-        return !isset($_POST['format']) || $_POST['format'] === '';
-    }
-
-    /**
-     * Auto-convert entry to Markdown if content contains Markdown syntax
+     * Mark the entry as Markdown if its text contains Markdown syntax and no format was chosen
      */
     private function autoConvertToMarkdown(object $entry): void
     {
-        if ($this->detector === null) {
+        if ($this->detector === null || !$this->configCache->get('auto_convert_to_markdown', false)) {
             return;
         }
 
-        $postBody = $this->getPostBody($entry);
-        if ($postBody === null) {
-            return;
-        }
-
-        if ($this->detector->hasMarkdownSyntax($postBody, $this->getThreshold())) {
+        $text = $this->getTextWithoutFormat($entry);
+        if ($text !== null && $this->detector->hasMarkdownSyntax($text, $this->getThreshold())) {
             $this->updateEntryFormat($entry, 'markdown');
         }
     }
 
     /**
-     * Get body content from POST data
+     * Get the submitted text of the entry if it was sent without a format
      */
-    private function getPostBody(object $entry): ?string
+    private function getTextWithoutFormat(object $entry): ?string
     {
-        $fields = SubmittedFormats::arePerField()
-            ? [SubmittedFormats::FIELD_BY_TYPE[$this->getEntryType($entry)] ?? '']
-            : ['response', 'note', 'message', 'body'];
+        $type = $this->getEntryType($entry);
+        if (SubmittedFormats::ofEntryType($type) !== '') {
+            return null;
+        }
+
+        if (!SubmittedFormats::arePerField()) {
+            $fields = ['response', 'note', 'message', 'body'];
+        } else {
+            // The message of a web form has a hashed name, osTicket copies it to this one
+            $fields = $type === 'M' ? [] : [SubmittedFormats::FIELD_BY_TYPE[$type] ?? ''];
+        }
 
         foreach ($fields as $field) {
             if (isset($_POST[$field]) && is_string($_POST[$field]) && $_POST[$field] !== '') {
