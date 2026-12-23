@@ -11,24 +11,31 @@
  */
 class MarkdownDetector
 {
+    /** Minimum confidence score to treat text as Markdown */
+    public const DEFAULT_THRESHOLD = 10;
+
     /**
      * Markdown syntax patterns for detection
      * Each pattern has a weight for confidence scoring
+     *
+     * Italic, inline code, blockquotes and horizontal rules also occur in plain
+     * text, so each of them is below the threshold. The last three stay below it
+     * in pairs as well (quoted emails, signatures, backticks as apostrophes).
      */
     private $patterns = [
         // Headers (# Heading)
         'headers' => [
-            'pattern' => '/^#{1,6}\s+.+$/m',
+            'pattern' => '/^#{1,6}[ \t]+\S/m',
             'weight' => 15
         ],
-        // Bold (**text**)
+        // Bold (**text**), but not 2**3 or src/**/x
         'bold' => [
-            'pattern' => '/\*\*[^*]+\*\*/',
+            'pattern' => '/(?<![\w\/])\*\*(?=[^\s*])(?:[^*\n]|\n(?![ \t\r]*\n))+(?<!\s)\*\*(?![\w\/])/',
             'weight' => 10
         ],
-        // Italic (*text* or _text_)
+        // Italic (*text*), but not 5*3
         'italic' => [
-            'pattern' => '/(?<!\*)\*(?!\*)([^*]+)(?<!\*)\*(?!\*)/',
+            'pattern' => '/(?<![\w*\/])\*(?=[^\s*])[^*\n]+(?<!\s)\*(?![\w*\/])/',
             'weight' => 8
         ],
         // Code blocks (```code```)
@@ -41,30 +48,32 @@ class MarkdownDetector
             'pattern' => '/`[^`]+`/',
             'weight' => 5
         ],
-        // Unordered lists (- item or * item)
+        // Unordered lists (- item or * item), at least two items
         'unordered_lists' => [
-            'pattern' => '/^[\*\-]\s+.+$/m',
+            'pattern' => '/^([*\-])[ \t]+\S.*\n(?:[ \t\r]*\n)?\1[ \t]+\S/m',
             'weight' => 12
         ],
-        // Ordered lists (1. item)
+        // Ordered lists (1. item, 2. item), at least two items; a single one can be a date
         'ordered_lists' => [
-            'pattern' => '/^\d+\.\s+.+$/m',
+            'pattern' => '/^1\.[ \t]+\S.*\n(?:[ \t\r]*\n)?2\.[ \t]+\S/m',
             'weight' => 12
         ],
-        // Links ([text](url))
+        // Links ([text](url)), the target has to be a URL or a path
         'links' => [
-            'pattern' => '/\[([^\]]+)\]\(([^\)]+)\)/',
+            'pattern' => '/\[[^\[\]\n]+\]\(<?'
+                . '(?:(?:https?|ftp):\/\/|(?:mailto|tel|cid):|www\.|\.{0,2}\/|[\w.\/\-]+\.[a-z][a-z0-9]{1,4}(?=[)?#> \t]))'
+                . '[^\s)]*(?:[ \t]+["\'][^"\'\n]*["\'])?\)/i',
             'weight' => 15
         ],
         // Blockquotes (> text)
         'blockquotes' => [
-            'pattern' => '/^>\s+.+$/m',
-            'weight' => 10
+            'pattern' => '/^>[ \t]+\S/m',
+            'weight' => 4
         ],
         // Horizontal rules (---)
         'horizontal_rules' => [
-            'pattern' => '/^---+$/m',
-            'weight' => 5
+            'pattern' => '/^---+\r?$/m',
+            'weight' => 4
         ]
     ];
 
@@ -86,7 +95,7 @@ class MarkdownDetector
      * @param int $threshold Minimum confidence score (0-100) to return true
      * @return bool True if Markdown syntax detected with confidence >= threshold
      */
-    public function hasMarkdownSyntax($text, $threshold = 5)
+    public function hasMarkdownSyntax($text, $threshold = self::DEFAULT_THRESHOLD)
     {
         if (empty(trim($text))) {
             return false;

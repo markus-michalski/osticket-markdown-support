@@ -245,6 +245,30 @@ class PluginBootstrapTest extends TestCase
         $this->assertSame([3 => ['body' => '**a**']], FakeDatabase::$updates);
     }
 
+    public function testMarkdownInApiTicketsIsDetected(): void
+    {
+        FakeDatabase::$updates = [];
+        $this->plugin->getConfig()->set('auto_convert_to_markdown', true);
+        $this->plugin->init();
+        $this->plugin->bootstrap();
+        $vars = ['message' => new \TextThreadEntryBody('**a** & b')];
+
+        Signal::send('ticket.create.before', null, $vars);
+        Signal::send('threadentry.created', new FakeThreadEntry(3, 'M', '**a** &amp; b', 'text'));
+
+        $this->assertSame([3 => ['format' => 'markdown', 'body' => '**a** & b']], FakeDatabase::$updates);
+    }
+
+    public function testTicketFormHandlerUsesTheSameThreshold(): void
+    {
+        $handler = new \TicketFormatHandler(['auto_detect_markdown' => true]);
+
+        $this->plugin->bootstrap();
+
+        $this->assertSame(10, ConfigCache::getInstance()->get('auto_detect_threshold'));
+        $this->assertSame('html', $handler->determineFormat(['message' => 'an *italic* word']));
+    }
+
     public function testFilesOfEarlierVersionsAreRemoved(): void
     {
         $file = dirname(INCLUDE_DIR) . '/api/markdown-preview.php';

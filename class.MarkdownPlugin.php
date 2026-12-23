@@ -195,7 +195,7 @@ class MarkdownPlugin extends Plugin
             'show_toolbar' => $config->get('show_toolbar') ?? true,
             'installed_version' => $config->get('installed_version') ?? '',
             'auto_convert_to_markdown' => $config->get('auto_convert_to_markdown') ?? false,
-            'auto_detect_threshold' => 5,
+            'auto_detect_threshold' => \MarkdownDetector::DEFAULT_THRESHOLD,
         ]);
     }
 
@@ -233,6 +233,9 @@ class MarkdownPlugin extends Plugin
     {
         // Asset injection when viewing tickets
         Signal::connect('object.view', [$this, 'onObjectView']);
+
+        // Source and format of messages from API requests
+        Signal::connect('ticket.create.before', [$this, 'onTicketCreateBefore']);
 
         // Format correction after thread entry creation
         Signal::connect('threadentry.created', [$this, 'onThreadEntryCreated']);
@@ -444,6 +447,17 @@ class MarkdownPlugin extends Plugin
         }
 
         $this->assetInjector->injectAssets();
+    }
+
+    /**
+     * Signal handler for ticket.create.before
+     *
+     * @param mixed $object Always null
+     * @param mixed $vars Ticket data
+     */
+    public function onTicketCreateBefore($object, $vars): void
+    {
+        $this->threadEntryHandler->onTicketCreateBefore($object, $vars);
     }
 
     /**

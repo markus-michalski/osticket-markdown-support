@@ -47,14 +47,15 @@ class MarkdownDetectorTest extends TestCase
 
     /**
      * @test
-     * Detect italic syntax (*text*)
+     * Italic text alone is not enough, because asterisks are common in plain text
      */
-    public function it_detects_italic_syntax()
+    public function it_needs_more_than_italic_syntax()
     {
         $text = "This is *italic text* in a sentence.";
 
-        
-        $this->assertTrue($this->detector->hasMarkdownSyntax($text));
+        $this->assertGreaterThan(0, $this->detector->getConfidenceScore($text));
+        $this->assertFalse($this->detector->hasMarkdownSyntax($text));
+        $this->assertTrue($this->detector->hasMarkdownSyntax($text . " And `code`."));
     }
 
     /**
@@ -71,14 +72,14 @@ class MarkdownDetectorTest extends TestCase
 
     /**
      * @test
-     * Detect inline code (`code`)
+     * Inline code alone is not enough, because backticks are used as apostrophes
      */
-    public function it_detects_inline_code()
+    public function it_needs_more_than_inline_code()
     {
         $text = "Use the `printf()` function.";
 
-        
-        $this->assertTrue($this->detector->hasMarkdownSyntax($text));
+        $this->assertGreaterThan(0, $this->detector->getConfidenceScore($text));
+        $this->assertFalse($this->detector->hasMarkdownSyntax($text));
     }
 
     /**
@@ -119,14 +120,15 @@ class MarkdownDetectorTest extends TestCase
 
     /**
      * @test
-     * Detect blockquotes (> text)
+     * Quotes alone are not enough, because plain text emails use them, too
      */
-    public function it_detects_blockquotes()
+    public function it_needs_more_than_blockquotes()
     {
         $text = "> This is a quote\n> from someone";
 
-        
-        $this->assertTrue($this->detector->hasMarkdownSyntax($text));
+        $this->assertGreaterThan(0, $this->detector->getConfidenceScore($text));
+        $this->assertFalse($this->detector->hasMarkdownSyntax($text));
+        $this->assertTrue($this->detector->hasMarkdownSyntax($text . "\n\n**Yes**"));
     }
 
     /**
@@ -215,5 +217,79 @@ class MarkdownDetectorTest extends TestCase
         $this->assertGreaterThanOrEqual(50, $this->detector->getConfidenceScore($textWithManyMarkdownFeatures));
         $this->assertLessThan(50, $this->detector->getConfidenceScore($textWithFewMarkdownFeatures));
         $this->assertEquals(0, $this->detector->getConfidenceScore($plainText));
+    }
+
+    /**
+     * @test
+     * @dataProvider ordinaryTextProvider
+     */
+    public function it_ignores_ordinary_text(string $text)
+    {
+        $this->assertFalse($this->detector->hasMarkdownSyntax($text));
+    }
+
+    public static function ordinaryTextProvider(): array
+    {
+        return [
+            'German date' => ['1. Januar 2025 war es'],
+            'dates in several lines' => ["Termine:\n1. Januar 2025\n24. Dezember 2025"],
+            'numbers that do not count up' => ["1. Januar\n1. Februar"],
+            'single ordered item' => ["1. FC Nürnberg hat gewonnen.\nGruß"],
+            'numbers without text' => ["1.\n2.\n3."],
+            'single dash' => ["Danke!\n- Markus"],
+            'dashes in different paragraphs' => ["- Hallo\nText\n\nText\n- Markus"],
+            'signature and quote' => ["Ja, geht.\n\n> Klappt das?\n\n---\nMax Muster"],
+            'apostrophes and separator' => ["Wie geht`s? Ich hab`s.\n---\nMax"],
+            'multiplication' => ['5*3 = 15 und 4*2 = 8, 5 * 3 * 2 = 30'],
+            'powers' => ['2**3 und 4**5'],
+            'gender asterisk' => ["Kund*innen und Mitarbeiter*innen\n---\nMax"],
+            'spaced asterisks' => ['** Achtung ** bitte lesen'],
+            'masked number' => ['Karte **** **** **** 1234, IBAN DE** **** 12'],
+            'path patterns' => ['src/**/a.php und lib/**/b.php'],
+            'brackets' => ['Siehe [Anhang](Seite 3) und [Rechnung](vgl. Mail) oder [ja](nein).'],
+            'abbreviation in brackets' => ['[Test](z.B.) und [Version](1.10)'],
+            'number sign' => ['Bestellung #4711 ist da. #4712 fehlt.'],
+            'English sentence' => ["Hi,\n\nI can't log in since May 1. It says \"error\" (code 5).\n\nThanks - John"],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider markdownProvider
+     */
+    public function it_detects_markdown(string $text)
+    {
+        $this->assertTrue($this->detector->hasMarkdownSyntax($text));
+    }
+
+    public static function markdownProvider(): array
+    {
+        return [
+            'list with CRLF' => ["Liste:\r\n- a\r\n- b\r\n"],
+            'list with blank line' => ["* a\n\n* b"],
+            'ordered list with CRLF and blank line' => ["1. a\r\n\r\n2. b"],
+            'bold next to punctuation' => ['(**wichtig**): bitte'],
+            'bold over two lines' => ["**sehr\nwichtig**"],
+            'relative link' => ['[Doku](docs/readme.md)'],
+            'absolute path' => ['[Doku](/docs)'],
+            'mail link' => ['[Mail](mailto:a@example.com)'],
+            'link with title' => ['[Doku](https://example.com/a "Titel")'],
+            'heading that starts with a number' => ['# 4711 Bestellung'],
+        ];
+    }
+
+    /**
+     * @test
+     */
+    public function it_analyzes_long_text_quickly()
+    {
+        $start = microtime(true);
+
+        foreach (['[', '**a ', "- a\n\n\n", "1. a\n", '`', "\n", '*a', '[a](b', '```'] as $part) {
+            $this->detector->getConfidenceScore(str_repeat($part, (int) (65535 / strlen($part))));
+            $this->assertSame(PREG_NO_ERROR, preg_last_error(), $part);
+        }
+
+        $this->assertLessThan(2.0, microtime(true) - $start);
     }
 }

@@ -14,6 +14,7 @@ use MarkdownSupport\Http\MarkdownPostProcessor;
  * Responsible for:
  * - Format detection and correction
  * - Auto-conversion to Markdown (when enabled)
+ * - Markdown messages of tickets created over the API
  * - Keeping the Markdown source of edited entries
  * - Forwarding entries to MarkdownPostProcessor for DB restoration
  *
@@ -21,10 +22,17 @@ use MarkdownSupport\Http\MarkdownPostProcessor;
  */
 final class ThreadEntryHandler
 {
+    /** Size of the body column (TEXT) in bytes */
+    private const MAX_BODY_LENGTH = 65535;
+
     private ConfigCache $configCache;
     /** @var object|null Markdown detector with hasMarkdownSyntax() method */
     private ?object $detector;
     private ?MarkdownPostProcessor $postProcessor;
+    /** Text message of the API ticket that osTicket is creating */
+    private ?\TextThreadEntryBody $apiMessage = null;
+    /** Format given in the API request, null if there is none */
+    private ?string $apiFormat = null;
 
     /**
      * @param ConfigCache $configCache
@@ -42,6 +50,38 @@ final class ThreadEntryHandler
     }
 
     /**
+     * Handle ticket.create.before signal
+     *
+     * Only API requests and emails contain the message as an object. osTicket
+     * escapes a text message when it is stored, so the source is kept here.
+     *
+     * @param mixed $object Always null
+     * @param mixed $vars Ticket data
+     */
+    public function onTicketCreateBefore($object, $vars): void
+    {
+        $this->apiMessage = null;
+        $this->apiFormat = null;
+
+        if (!is_array($vars) || !(($vars['message'] ?? null) instanceof \TextThreadEntryBody)) {
+            return;
+        }
+
+        // Emails
+        if (array_key_exists('header', $vars) || array_key_exists('mid', $vars)) {
+            return;
+        }
+
+        $this->apiMessage = $vars['message'];
+
+        // The API Endpoints plugin leaves the format in $_POST only
+        $format = $vars['format'] ?? $_POST['format'] ?? '';
+        if ($format !== '') {
+            $this->apiFormat = is_string($format) ? $this->validateFormat($format) : 'text';
+        }
+    }
+
+    /**
      * Handle threadentry.created signal
      *
      * @param object $entry ThreadEntry object
@@ -50,6 +90,16 @@ final class ThreadEntryHandler
     {
         // Record entry for Markdown DB restoration (shutdown function)
         $this->forwardEntryToPostProcessor($entry);
+
+        if ($this->isApiMessage($entry)) {
+            $this->convertApiMessage($entry);
+            return;
+        }
+
+        // The format of an API ticket belongs to its message, not to other entries
+        if (is_object($_POST['message'] ?? null)) {
+            return;
+        }
 
         // Detect and set format
         $format = $this->detectFormat();
@@ -62,6 +112,74 @@ final class ThreadEntryHandler
         if ($this->shouldAutoConvert($entry)) {
             $this->autoConvertToMarkdown($entry);
         }
+    }
+
+    private function isApiMessage(object $entry): bool
+    {
+        return $this->apiMessage !== null
+            && method_exists($entry, 'getType')
+            && $entry->getType() === 'M'
+            && $this->getEntryFormat($entry) === 'text';
+    }
+
+    /**
+     * Store the source of an API message as Markdown if requested or detected
+     */
+    private function convertApiMessage(object $entry): void
+    {
+        $message = $this->apiMessage;
+        $format = $this->apiFormat;
+        $this->apiMessage = null;
+        $this->apiFormat = null;
+
+        $source = (string) \Format::strip_emoticons($message->body);
+        if (trim($source) === '' || strlen($source) > self::MAX_BODY_LENGTH) {
+            return;
+        }
+
+        if ($format === null ? !$this->isDetectedAsMarkdown($source) : $format !== 'markdown') {
+            return;
+        }
+
+        // The message can belong to a ticket that osTicket has rejected. The database
+        // cuts the stored text at the first character it does not support.
+        $stored = (string) $entry->get('body');
+        $expected = (string) \Format::strip_emoticons($message->getClean());
+        if ($stored === '' || strncmp($expected, $stored, strlen($stored)) !== 0) {
+            return;
+        }
+
+        if ($this->updateEntry($entry, ['format' => 'markdown', 'body' => $source])) {
+            $this->refreshLoadedEntry($entry, $source);
+        }
+    }
+
+    private function isDetectedAsMarkdown(string $text): bool
+    {
+        return $this->detector !== null
+            && $this->configCache->get('auto_convert_to_markdown', false)
+            && $this->detector->hasMarkdownSyntax($text, $this->getThreshold());
+    }
+
+    /**
+     * Let osTicket use the Markdown for the emails and the search index, too
+     *
+     * The row is changed directly, so that osTicket does not save it again.
+     */
+    private function refreshLoadedEntry(object $entry, string $source): void
+    {
+        if (!property_exists($entry, 'ht') || !property_exists($entry, '_body')) {
+            return;
+        }
+
+        $entry->ht['format'] = 'markdown';
+        $entry->ht['body'] = $source;
+        $entry->_body = null;
+    }
+
+    private function getThreshold(): int
+    {
+        return (int) $this->configCache->get('auto_detect_threshold', \MarkdownDetector::DEFAULT_THRESHOLD);
     }
 
     /**
@@ -104,27 +222,14 @@ final class ThreadEntryHandler
     }
 
     /**
-     * Detect format from request data
+     * Detect format from form data
      *
      * @return string|null Format if detected, null otherwise
      */
     private function detectFormat(): ?string
     {
-        // Check POST data first
         if (isset($_POST['format']) && $_POST['format'] !== '') {
             return is_string($_POST['format']) ? $this->validateFormat($_POST['format']) : null;
-        }
-
-        // Check JSON body for API requests
-        $contentType = $_SERVER['CONTENT_TYPE'] ?? '';
-        if (strpos($contentType, 'application/json') !== false) {
-            $jsonInput = file_get_contents('php://input');
-            if ($jsonInput !== false) {
-                $data = json_decode($jsonInput, true);
-                if (isset($data['format']) && is_string($data['format']) && $data['format'] !== '') {
-                    return $this->validateFormat($data['format']);
-                }
-            }
         }
 
         return null;
@@ -162,9 +267,7 @@ final class ThreadEntryHandler
             return;
         }
 
-        $threshold = (int) $this->configCache->get('auto_detect_threshold', 5);
-
-        if ($this->detector->hasMarkdownSyntax($postBody, $threshold)) {
+        if ($this->detector->hasMarkdownSyntax($postBody, $this->getThreshold())) {
             $this->updateEntryFormat($entry, 'markdown');
         }
     }
@@ -202,22 +305,7 @@ final class ThreadEntryHandler
      */
     private function updateEntryBody(object $entry, string $body): void
     {
-        if (!defined('THREAD_ENTRY_TABLE') || !function_exists('db_input') || !function_exists('db_query')) {
-            return;
-        }
-
-        $entryId = $this->getEntryId($entry);
-        if ($entryId === null) {
-            return;
-        }
-
-        $sql = 'UPDATE ' . THREAD_ENTRY_TABLE
-            . ' SET body = ' . db_input($body)
-            . ' WHERE id = ' . db_input((string) $entryId);
-
-        if (!db_query($sql)) {
-            error_log('[Markdown-Support] Failed to keep Markdown source: ' . (function_exists('db_error') ? db_error() : 'unknown'));
-        }
+        $this->updateEntry($entry, ['body' => $body]);
     }
 
     /**
@@ -225,28 +313,45 @@ final class ThreadEntryHandler
      */
     private function updateEntryFormat(object $entry, string $format): void
     {
+        if ($this->getEntryFormat($entry) !== $format) {
+            $this->updateEntry($entry, ['format' => $format]);
+        }
+    }
+
+    /**
+     * @param array<string, string> $columns New values per column
+     */
+    private function updateEntry(object $entry, array $columns): bool
+    {
         if (!defined('THREAD_ENTRY_TABLE') || !function_exists('db_input') || !function_exists('db_query')) {
-            return;
+            return false;
         }
 
         $entryId = $this->getEntryId($entry);
         if ($entryId === null) {
-            return;
+            return false;
         }
 
-        // Check current format
-        $currentFormat = $this->getEntryFormat($entry);
-        if ($currentFormat === $format) {
-            return;
+        $assignments = [];
+        foreach ($columns as $column => $value) {
+            $assignments[] = $column . ' = ' . db_input($value);
         }
 
         $sql = 'UPDATE ' . THREAD_ENTRY_TABLE
-            . ' SET format = ' . db_input($format)
-            . ' WHERE id = ' . db_input($entryId);
+            . ' SET ' . implode(', ', $assignments)
+            . ' WHERE id = ' . db_input((string) $entryId);
 
         if (!db_query($sql)) {
-            error_log('[Markdown-Support] Failed to update format: ' . (function_exists('db_error') ? db_error() : 'unknown'));
+            error_log(sprintf(
+                '[Markdown-Support] Failed to update %s of entry %d: %s',
+                implode(' and ', array_keys($columns)),
+                $entryId,
+                function_exists('db_error') ? db_error() : 'unknown'
+            ));
+            return false;
         }
+
+        return true;
     }
 
     /**

@@ -34,7 +34,7 @@ class TicketFormatHandler
         $this->config = $config ?: [
             'default_format' => 'html',
             'auto_detect_markdown' => false,
-            'auto_detect_threshold' => 5
+            'auto_detect_threshold' => MarkdownDetector::DEFAULT_THRESHOLD
         ];
 
         $this->detector = new MarkdownDetector();
@@ -61,7 +61,7 @@ class TicketFormatHandler
 
             if (!empty(trim($message))) {
                 // Check if confidence exceeds threshold
-                $threshold = $this->config['auto_detect_threshold'] ?? 5;
+                $threshold = $this->config['auto_detect_threshold'] ?? MarkdownDetector::DEFAULT_THRESHOLD;
 
                 if ($this->detector->hasMarkdownSyntax($message, $threshold)) {
                     return 'markdown';

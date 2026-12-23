@@ -21,7 +21,7 @@ interface MarkdownDetectorInterface
      * @param int $threshold Minimum confidence score (0-100) to return true
      * @return bool True if Markdown syntax detected with confidence >= threshold
      */
-    public function hasMarkdownSyntax(string $text, int $threshold = 5): bool;
+    public function hasMarkdownSyntax(string $text, int $threshold = \MarkdownDetector::DEFAULT_THRESHOLD): bool;
 
     /**
      * Calculate confidence score (0-100) that text is Markdown

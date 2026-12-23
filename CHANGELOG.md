@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - CI fails when the PHPUnit run is cut short, for example by `exit` in tested code
+- Markdown auto-detection needs a clearer signal, also in web forms: lists need at least two items, and italic text, inline code, quotes or horizontal rules alone are no longer enough
 
 ### Deprecated
 - Nothing yet
@@ -22,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - An installation from Git without `composer install` no longer stops osTicket with a fatal error; the plugin logs the reason and stays inactive, and existing Markdown entries show their source
 - Editor assets are no longer appended to PDF print output or other output that is not an HTML document
+- Markdown auto-detection works for tickets created over the JSON and XML API; with detection or an explicit `markdown` format the message is stored as written, so headings, quotes and blank lines are kept
 
 ### Security
 - Nothing yet

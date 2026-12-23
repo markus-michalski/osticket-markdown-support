@@ -201,7 +201,7 @@ if (!class_exists('Q', false)) {
  * Mock ThreadEntryBody base class
  */
 class ThreadEntryBody {
-    protected $body;
+    public $body;
     protected $type;
     protected $options;
 
@@ -342,6 +342,13 @@ class Format {
         }
 
         return $html;
+    }
+
+    /**
+     * Remove emoji that osTicket's database cannot store (excerpt of the ranges)
+     */
+    public static function strip_emoticons($text) {
+        return preg_replace('/[\x{1F300}-\x{1F6FF}\x{2702}-\x{27B0}\x{B0}\x{BA}]/u', '', $text);
     }
 
     /**
