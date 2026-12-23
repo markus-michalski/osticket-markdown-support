@@ -130,19 +130,6 @@ test('existing HTML content is converted when the editor starts', async () => {
     assert.deepEqual(received, ['<p>a <strong>b</strong></p>']);
 });
 
-test('compact editors keep existing HTML content', async () => {
-    const html = '<p style="color: red">a <u>b</u></p>';
-    const { editor, received } = createEditor(renderParagraph, { content: html, options: { compact: true } });
-    assert.equal(editor.textarea.val(), html);
-    editor.switchFormat('html');
-    await waitFor(() => received.length > 0);
-    assert.deepEqual(received, [html]);
-    await waitFor(() => !editor.busy);
-    editor.switchFormat('markdown');
-    await waitFor(() => editor.currentFormat === 'markdown');
-    assert.equal(editor.textarea.val(), html);
-});
-
 test('an editor that starts with HTML can be switched to Markdown', async () => {
     const { editor } = createEditor(renderParagraph, { content: '<p><b>a</b></p>', defaultFormat: 'html' });
     editor.switchFormat('markdown');
@@ -221,4 +208,76 @@ test('a canned response chosen during a switch is inserted afterwards', async ()
     insertCannedResponse(editor, '<p><b>x</b></p>');
     await waitFor(() => editor.currentFormat === 'markdown');
     assert.match(editor.textarea.val(), /\*\*x\*\*/);
+});
+
+function press(window, editor, key) {
+    const event = new window.KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true });
+    editor.textarea[0].dispatchEvent(event);
+    return event.defaultPrevented;
+}
+
+test('keyboard shortcuts work after switching from HTML to Markdown', async () => {
+    const { editor, window } = createEditor(renderParagraph, { defaultFormat: 'html' });
+    editor.switchFormat('markdown');
+    await waitFor(() => editor.currentFormat === 'markdown' && !editor.busy);
+    globalThis.prompt = () => 'https://example.org';
+    for (const [key, expected] of [
+        ['b', '**bold text**'], ['i', '*italic text*'], ['k', '[Link Text](https://example.org)'], ['h', '# ']
+    ]) {
+        editor.textarea.val('');
+        assert.equal(press(window, editor, key), true);
+        assert.equal(editor.textarea.val(), expected);
+    }
+});
+
+test('keyboard shortcuts do nothing in HTML format', async () => {
+    const { editor, received, window } = createEditor(renderParagraph);
+    editor.switchFormat('html');
+    await waitFor(() => received.length > 0 && !editor.busy);
+    assert.equal(press(window, editor, 'b'), false);
+    assert.equal(editor.textarea.val(), '');
+});
+
+test('keyboard shortcuts run once after switching back and forth', async () => {
+    const { editor, received, window } = createEditor(renderParagraph);
+    editor.switchFormat('html');
+    await waitFor(() => received.length > 0 && !editor.busy);
+    editor.switchFormat('markdown');
+    await waitFor(() => editor.currentFormat === 'markdown' && !editor.busy);
+    press(window, editor, 'b');
+    assert.equal(editor.textarea.val(), '**bold text**');
+});
+
+test('keyboard shortcuts do not change read-only content', () => {
+    const { editor, window } = createEditor(renderParagraph);
+    editor.textarea.prop('readonly', true);
+    assert.equal(press(window, editor, 'b'), false);
+    assert.equal(editor.textarea.val(), '');
+});
+
+test('editors in one form send their own format', async () => {
+    const { window, $ } = setupDom('<form><textarea name="response"></textarea><textarea name="note"></textarea></form>');
+    window.osTicketMarkdownConfig = { defaultFormat: 'markdown' };
+    $.fn.redact = () => {};
+    const [response] = $('textarea').get().map((textarea) => new MarkdownEditor(textarea));
+    response.switchFormat('html');
+    await waitFor(() => !response.busy);
+    assert.deepEqual(new window.URLSearchParams(new window.FormData($('form')[0])).toString(),
+        'response=&format%5Bresponse%5D=html&note=&format%5Bnote%5D=markdown');
+});
+
+test('an existing field called format is left alone', () => {
+    const { window, $ } = setupDom('<form><input name="format" value="A4"><textarea name="note"></textarea></form>');
+    window.osTicketMarkdownConfig = { defaultFormat: 'markdown' };
+    new MarkdownEditor($('textarea'));
+    assert.equal($('input[name="format"]').val(), 'A4');
+});
+
+test('an editor without a usable field name sends no format', () => {
+    for (const name of ['', 'a[b]']) {
+        const { window, $ } = setupDom(`<form><textarea name="${name}"></textarea></form>`);
+        window.osTicketMarkdownConfig = { defaultFormat: 'markdown' };
+        new MarkdownEditor($('textarea')).switchFormat('html');
+        assert.equal($('input').length, 0);
+    }
 });

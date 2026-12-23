@@ -65,6 +65,9 @@ HTACCESS;
         file_put_contents($this->osTicket->root . '/api/http.php', '<?php');
         file_put_contents($this->osTicket->threadFile . '.markdown-backup', '<?php');
         file_put_contents($this->pluginDir . '/markdown-preview.php', '<?php');
+        $translation = $this->pluginDir . '/i18n/de_DE/LC_MESSAGES/markdown-support.mo.php';
+        mkdir(dirname($translation), 0777, true);
+        file_put_contents($translation, '<?php');
 
         self::assertSame([], $this->files->remove());
 
@@ -73,6 +76,7 @@ HTACCESS;
             glob($this->osTicket->root . '/api/*')
         );
         self::assertFileDoesNotExist($this->pluginDir . '/markdown-preview.php');
+        self::assertFileDoesNotExist($translation);
         self::assertFileDoesNotExist($this->osTicket->threadFile . '.markdown-backup');
     }
 

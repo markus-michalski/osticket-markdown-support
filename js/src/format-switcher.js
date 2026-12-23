@@ -4,6 +4,18 @@
 
 import { $ } from './globals.js';
 import { debugLog } from './utils.js';
+import { t } from './i18n.js';
+
+/**
+ * Get the textarea or the box that Redactor puts around it and removes with its content
+ *
+ * @param {object} editor - MarkdownEditor instance
+ * @returns {jQuery}
+ */
+function getEditorElement(editor) {
+    const $box = editor.textarea.closest('.redactor-box');
+    return $box.length > 0 ? $box : editor.textarea;
+}
 
 /**
  * Create standalone format switcher (placed before textarea)
@@ -23,7 +35,7 @@ export function createFormatSwitcherStandalone(editor) {
     });
 
     const $label = $('<label>', {
-        text: 'Format: ',
+        text: t('Format') + ': ',
         css: {
             'font-weight': 'bold',
             'margin-right': '10px',
@@ -33,13 +45,15 @@ export function createFormatSwitcherStandalone(editor) {
 
     const $select = $('<select>', {
         class: 'format-switcher-select',
-        'aria-label': 'Select input format',
+        'aria-label': t('Select input format'),
         css: {
             'padding': '1px 30px 6px 10px',
             'border': '1px solid #ccc',
             'border-radius': '4px',
             'font-size': '14px',
             'min-width': '150px',
+            // osTicket's client theme moves it in front of the label
+            'float': 'none',
             'background-color': '#fff'
         },
         change: (e) => editor.switchFormat(e.target.value)
@@ -59,7 +73,7 @@ export function createFormatSwitcherStandalone(editor) {
     });
 
     $wrapper.append($label).append($select);
-    editor.textarea.before($wrapper);
+    getEditorElement(editor).before($wrapper);
     editor.formatSwitcher = $wrapper;
     editor.formatSwitcherSelect = $select;
 
@@ -79,7 +93,7 @@ export function createFormatSwitcher(editor) {
 
     const select = $('<select>', {
         class: 'format-switcher-select',
-        'aria-label': 'Select input format',
+        'aria-label': t('Select input format'),
         change: (e) => editor.switchFormat(e.target.value)
     });
 
@@ -101,30 +115,29 @@ export function createFormatSwitcher(editor) {
 }
 
 /**
- * Ensure a hidden format field exists and is set to current format
+ * Whether PHP can assign the format to the field
+ *
+ * It changes names with dots or spaces and reads brackets as arrays.
+ *
+ * @param {string|undefined} name
+ */
+export function canSendFormat(name) {
+    return /^[^\s.[\]]+$/.test(name || '');
+}
+
+/**
+ * Add a hidden field with the format of this editor's content
  *
  * @param {object} editor - MarkdownEditor instance
  */
 export function ensureFormatField(editor) {
-    const textareaName = editor.textarea.attr('name');
-    let formatField = editor.textarea.closest('form').find('input[name="format"]');
+    const name = editor.textarea.attr('name');
+    if (!canSendFormat(name)) return;
 
-    if (formatField.length === 0) {
-        formatField = editor.textarea.closest('form').find(`input[name="format[${textareaName}]"]`);
+    if (!editor.formatField) {
+        editor.formatField = $('<input>', { type: 'hidden', name: `format[${name}]` });
+        getEditorElement(editor).after(editor.formatField);
     }
-
-    if (formatField.length === 0) {
-        formatField = $('<input>', {
-            type: 'hidden',
-            name: 'format',
-            value: editor.currentFormat
-        });
-        editor.textarea.after(formatField);
-        debugLog(`Created format field with value "${editor.currentFormat}"`, 'DEBUG');
-    } else {
-        formatField.val(editor.currentFormat);
-        debugLog(`Updated existing format field to "${editor.currentFormat}"`, 'DEBUG');
-    }
-
-    editor.formatField = formatField;
+    editor.formatField.val(editor.currentFormat);
+    debugLog(`Set format of field ${name} to "${editor.currentFormat}"`, 'DEBUG');
 }

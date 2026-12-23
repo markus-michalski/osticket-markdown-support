@@ -38,6 +38,7 @@ final class ThreadEntryHandlerTest extends TestCase
     {
         $_POST = $this->originalPost;
         $_SERVER = $this->originalServer;
+        ConfigCache::resetInstance();
     }
 
     /**
@@ -150,6 +151,222 @@ final class ThreadEntryHandlerTest extends TestCase
         self::assertSame('**Hello** %{ticket.name}', FakeDatabase::$updates[7]['body'] ?? null);
     }
 
+    public function testMessageOfWebFormKeepsItsMarkdown(): void
+    {
+        $markdown = "# T\n\n- a\n- b\n\n> q";
+        $_POST = ['format' => ['a1b2c3d4e5f607' => 'markdown'], 'a1b2c3d4e5f607' => $markdown];
+        $processor = new MarkdownPostProcessor();
+        $processor->preProcess();
+
+        $this->process([
+            new FakeThreadEntry(1, 'M', $_POST['a1b2c3d4e5f607']),
+            new FakeThreadEntry(2, 'N', '<p>assigned</p>'),
+        ], $processor);
+
+        self::assertSame([1 => ['body' => $markdown, 'format' => 'markdown']], FakeDatabase::$updates);
+    }
+
+    public function testMarkdownIsStoredWhenRichTextIsDisabled(): void
+    {
+        $markdown = "# T\n\n**a** & <b>";
+        $_POST = ['format' => ['response' => 'markdown'], 'response' => $markdown];
+        $processor = new MarkdownPostProcessor(static function (): bool {
+            return false;
+        });
+        $processor->preProcess();
+
+        $this->process([
+            new FakeThreadEntry(1, 'R', htmlspecialchars($_POST['response']), 'text'),
+        ], $processor);
+
+        self::assertSame([1 => ['body' => $markdown, 'format' => 'markdown']], FakeDatabase::$updates);
+    }
+
+    public function testMixedFormatsOfOneFormAreStoredPerEntry(): void
+    {
+        $_POST = [
+            'format' => ['response' => 'html', 'note' => 'markdown'],
+            'response' => '<p>**reply**</p>',
+            'note' => '**note**',
+        ];
+        $processor = new MarkdownPostProcessor();
+        $processor->preProcess();
+
+        $this->process([
+            new FakeThreadEntry(1, 'M', '<p>message</p>'),
+            new FakeThreadEntry(2, 'R', $_POST['response']),
+            new FakeThreadEntry(3, 'N', $_POST['note']),
+        ], $processor);
+
+        self::assertSame([3 => ['body' => '**note**', 'format' => 'markdown']], FakeDatabase::$updates);
+    }
+
+    public function testSystemNoteKeepsItsFormatWhenTheNoteFieldIsEmpty(): void
+    {
+        $_POST = ['format' => ['response' => 'markdown', 'note' => 'markdown'], 'response' => '**a**', 'note' => ''];
+        $processor = new MarkdownPostProcessor();
+        $processor->preProcess();
+
+        $this->process([new FakeThreadEntry(4, 'N', '<b>created from thread entry</b>')], $processor);
+
+        self::assertSame([], FakeDatabase::$updates);
+    }
+
+    /**
+     * For example the message of a new ticket with an internal note
+     */
+    public function testFieldsWithoutEntryTypeAreFoundByTheirText(): void
+    {
+        $_POST = [
+            'format' => ['1234567890abcd' => 'markdown', '1234567890abcdef' => 'markdown', 'note' => 'markdown'],
+            '1234567890abcd' => "# Field\n\n- a",
+            '1234567890abcdef' => "# Comment\n\n- a",
+            'note' => '**secret**',
+        ];
+        $processor = new MarkdownPostProcessor();
+        $processor->preProcess();
+
+        $this->process([
+            new FakeThreadEntry(1, 'M', $_POST['1234567890abcdef']),
+            new FakeThreadEntry(2, 'R', $_POST['1234567890abcd']),
+            new FakeThreadEntry(3, 'M', $_POST['note']),
+            new FakeThreadEntry(4, 'N', 'system note'),
+        ], $processor);
+
+        self::assertSame([
+            1 => ['body' => "# Comment\n\n- a", 'format' => 'markdown'],
+            2 => ['body' => "# Field\n\n- a", 'format' => 'markdown'],
+        ], FakeDatabase::$updates);
+    }
+
+    /**
+     * @param array<string, string> $formats
+     * @testWith [{"1234567890abcd": "markdown", "response": "html"}, "# Hello", "<p>Hello</p>"]
+     *           [{"1234567890abcd": "markdown"}, "# Hello", "<p>Hello</p>"]
+     *           [{"1234567890abcd": "markdown", "response": "html"}, "![](a.png)", "<img src=\"b.png\">"]
+     */
+    public function testEntryWithOwnFieldNeverGetsTheTextOfAnotherField(
+        array $formats,
+        string $message,
+        string $reply
+    ): void {
+        $_POST = ['format' => $formats, '1234567890abcd' => $message, 'response' => $reply];
+        $processor = new MarkdownPostProcessor();
+        $processor->preProcess();
+
+        $this->process([
+            new FakeThreadEntry(1, 'M', $_POST['1234567890abcd']),
+            new FakeThreadEntry(2, 'R', $reply),
+        ], $processor);
+
+        self::assertSame([1 => ['body' => $message, 'format' => 'markdown']], FakeDatabase::$updates);
+    }
+
+    /**
+     * @param array<string, string> $formats
+     * @dataProvider entryFormatProvider
+     */
+    public function testFormatIsTakenFromTheFieldOfTheEntry(array $formats, string $type, ?string $expected): void
+    {
+        $_POST = ['format' => $formats];
+
+        $this->process([new FakeThreadEntry(5, $type, 'a')]);
+
+        self::assertSame($expected === null ? [] : [5 => ['format' => $expected]], FakeDatabase::$updates);
+    }
+
+    /**
+     * @return array<string, array{array<string, string>, string, ?string}>
+     */
+    public static function entryFormatProvider(): array
+    {
+        return [
+            'own field' => [['response' => 'text', 'note' => 'markdown'], 'R', 'text'],
+            'format of another entry type' => [['note' => 'markdown'], 'M', null],
+            'other field' => [['body' => 'markdown'], 'R', null],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $post
+     * @param array<int, array<string, string>> $expected
+     * @dataProvider autoConvertProvider
+     */
+    public function testMarkdownIsDetectedInTheFieldOfTheEntry(array $post, array $expected): void
+    {
+        ConfigCache::getInstance()->set('auto_convert_to_markdown', true);
+        $_POST = $post;
+
+        $this->process([
+            new FakeThreadEntry(1, 'R', 'reply'),
+            new FakeThreadEntry(2, 'N', 'note'),
+            new FakeThreadEntry(3, 'M', 'message'),
+        ], null, new \MarkdownDetector());
+
+        self::assertSame($expected, FakeDatabase::$updates);
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, array<int, array<string, string>>}>
+     */
+    public static function autoConvertProvider(): array
+    {
+        $markdown = "## Title\n\n**a** and **b**\n\n- c\n- d";
+
+        return [
+            'other field has a format' => [
+                ['format' => ['note' => 'html'], 'response' => $markdown, 'note' => $markdown],
+                [1 => ['format' => 'markdown']],
+            ],
+            'only another field contains Markdown' => [
+                ['format' => ['response' => 'html'], 'response' => $markdown, 'note' => 'note'],
+                [],
+            ],
+            'other field without entry type has a format' => [
+                ['format' => ['1234567890abcd' => 'html'], 'response' => $markdown],
+                [1 => ['format' => 'markdown']],
+            ],
+            'message copied by osTicket from a field with a format' => [
+                ['format' => ['1234567890abcd' => 'html'], '1234567890abcd' => $markdown, 'message' => $markdown],
+                [],
+            ],
+            'no format in the request' => [
+                ['response' => $markdown, 'note' => '<p>plain <b>note</b></p>'],
+                [1 => ['format' => 'markdown']],
+            ],
+            'edited entry without a format' => [
+                ['body' => $markdown],
+                [1 => ['format' => 'markdown'], 2 => ['format' => 'markdown'], 3 => ['format' => 'markdown']],
+            ],
+            'no Markdown in the field without a format' => [
+                ['format' => ['note' => 'html'], 'response' => 'a', 'note' => $markdown],
+                [],
+            ],
+        ];
+    }
+
+    public function testMarkdownIsNotDetectedWhenAutoConvertIsOff(): void
+    {
+        ConfigCache::getInstance()->set('auto_convert_to_markdown', false);
+        $_POST = ['response' => "## Title\n\n**a** and **b**"];
+
+        $this->process([new FakeThreadEntry(1, 'R', 'reply')], null, new \MarkdownDetector());
+
+        self::assertSame([], FakeDatabase::$updates);
+    }
+
+    public function testHtmlEntryRewrittenInMarkdownKeepsItsStructure(): void
+    {
+        $markdown = "# T\n\n- a\n- b";
+        $_POST = ['format' => ['body' => 'markdown'], 'body' => $markdown];
+        $processor = new MarkdownPostProcessor();
+        $processor->preProcess();
+
+        $this->process([new FakeThreadEntry(9, 'N', $_POST['body'])], $processor);
+
+        self::assertSame([9 => ['body' => $markdown, 'format' => 'markdown']], FakeDatabase::$updates);
+    }
+
     public function testEditedMarkdownEntryKeepsItsSource(): void
     {
         $markdown = "# T\n\na \\*b\\* c\n\n```\nx\n\ny\n```";
@@ -240,9 +457,13 @@ final class ThreadEntryHandlerTest extends TestCase
     /**
      * @param FakeThreadEntry[] $entries
      */
-    private function process(array $entries, ?MarkdownPostProcessor $processor = null): void
+    private function process(
+        array $entries,
+        ?MarkdownPostProcessor $processor = null,
+        ?object $detector = null
+    ): void
     {
-        $handler = new ThreadEntryHandler(ConfigCache::getInstance(), null, $processor);
+        $handler = new ThreadEntryHandler(ConfigCache::getInstance(), $detector, $processor);
         foreach ($entries as $entry) {
             $handler->keepSourceOfEditedEntry($entry);
             $handler->onThreadEntryCreated($entry);

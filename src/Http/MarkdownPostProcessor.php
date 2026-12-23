@@ -28,8 +28,11 @@ final class MarkdownPostProcessor
     /** @var array<string, string> Original Markdown content per field */
     private array $originals = [];
 
-    /** @var array<string, string> Expected HTML in the database per field */
+    /** @var array<string, string> Expected text in the database per field */
     private array $converted = [];
+
+    /** @var string[] Fields named after an entry type that were filled in */
+    private array $filledFields = [];
 
     /** @var array<int, string> Markdown source per thread entry ID */
     private array $entries = [];
@@ -37,11 +40,18 @@ final class MarkdownPostProcessor
     /** @var bool Whether pre-processing was applied */
     private bool $processed = false;
 
-    /** @var string[] POST fields that may contain Markdown */
-    private const MARKDOWN_FIELDS = ['response', 'note', 'message'];
+    /** @var callable(): bool */
+    private $isRichTextEnabled;
 
-    /** @var array<string, string> POST field per osTicket thread entry type */
-    private const FIELD_BY_TYPE = ['M' => 'message', 'R' => 'response', 'N' => 'note'];
+    /**
+     * @param callable(): bool|null $isRichTextEnabled Whether osTicket expects HTML
+     */
+    public function __construct(?callable $isRichTextEnabled = null)
+    {
+        $this->isRichTextEnabled = $isRichTextEnabled ?? static function (): bool {
+            return true;
+        };
+    }
 
     /**
      * Pre-process POST data: save originals, convert to HTML, register shutdown.
@@ -54,39 +64,31 @@ final class MarkdownPostProcessor
             return;
         }
 
-        if (($this->getPostFormat()) !== 'markdown') {
-            return;
-        }
-
         if (!class_exists('MarkdownThreadEntryBody')) {
             return;
         }
 
-        $converted = false;
+        $this->filledFields = array_filter(SubmittedFormats::FIELD_BY_TYPE, static function (string $field): bool {
+            return !empty($_POST[$field]);
+        });
 
-        foreach (self::MARKDOWN_FIELDS as $field) {
-            if (empty($_POST[$field]) || !is_string($_POST[$field])) {
-                continue;
-            }
+        // A single format applies to all fields and changes with the first one
+        $fields = array_filter(SubmittedFormats::getFields(), static function (string $field): bool {
+            return SubmittedFormats::ofField($field) === 'markdown';
+        });
 
-            // Save original Markdown
-            $this->originals[$field] = $_POST[$field];
-
-            // Convert to HTML via MarkdownThreadEntryBody
-            $html = (new \MarkdownThreadEntryBody($_POST[$field], []))->display();
-            if ($html !== '') {
-                $_POST[$field] = $html;
-                $this->converted[$field] = \Format::sanitize($html); // as saved by osTicket
-                $converted = true;
+        // Reads the configuration from the database, so only once and only if needed
+        $isRichText = $fields !== [] && ($this->isRichTextEnabled)();
+        foreach ($fields as $field) {
+            if (!$this->convertField($field, $isRichText)) {
+                SubmittedFormats::drop($field);
             }
         }
 
-        if (!$converted) {
+        if ($this->converted === []) {
             return;
         }
 
-        // Switch format so osTicket treats content as HTML
-        $_POST['format'] = 'html';
         $this->processed = true;
 
         // Register shutdown to restore Markdown after email is sent
@@ -94,21 +96,61 @@ final class MarkdownPostProcessor
     }
 
     /**
+     * Replace the Markdown of a field with HTML, so that osTicket treats it as HTML
+     *
+     * @return bool False if there is nothing to convert
+     */
+    private function convertField(string $field, bool $isRichText): bool
+    {
+        if (empty($_POST[$field]) || !is_string($_POST[$field])) {
+            return false;
+        }
+
+        $markdown = $_POST[$field];
+        $this->originals[$field] = $markdown;
+
+        // osTicket would show the tags in this case
+        if (!$isRichText) {
+            $this->converted[$field] = $markdown;
+            SubmittedFormats::set($field, 'text');
+            return true;
+        }
+
+        $html = (new \MarkdownThreadEntryBody($markdown, []))->display();
+        if ($html === '') {
+            return false;
+        }
+
+        $_POST[$field] = $html;
+        // The status dialogs read the comment from here
+        if (($_REQUEST[$field] ?? null) === $markdown) {
+            $_REQUEST[$field] = $html;
+        }
+        $this->converted[$field] = \Format::sanitize($html); // as saved by osTicket
+        SubmittedFormats::set($field, 'html');
+
+        return true;
+    }
+
+    /**
      * Remember a created thread entry for later DB restoration.
      *
      * Called from the threadentry.created signal handler. One request can create
      * several entries (reply, note, system notes), so an entry only counts when its
-     * type and its text belong to the submitted field. Other entries stay untouched.
+     * text belongs to the submitted field for its type. Only if this field was empty,
+     * the entry can come from a field with another name. Other entries stay untouched.
      */
     public function recordEntry(int $entryId, string $type, string $savedBody): void
     {
-        $field = self::FIELD_BY_TYPE[$type] ?? null;
-        if ($field === null || !isset($this->converted[$field])) {
-            return;
-        }
+        $fields = isset($this->filledFields[$type])
+            ? [$this->filledFields[$type]]
+            : array_diff(array_keys($this->converted), SubmittedFormats::FIELD_BY_TYPE);
 
-        if (TextFingerprint::matches($this->converted[$field], $savedBody)) {
-            $this->entries[$entryId] = $this->originals[$field];
+        foreach ($fields as $field) {
+            if (isset($this->converted[$field]) && TextFingerprint::matches($this->converted[$field], $savedBody)) {
+                $this->entries[$entryId] = $this->originals[$field];
+                return;
+            }
         }
     }
 
@@ -158,15 +200,5 @@ final class MarkdownPostProcessor
                 ));
             }
         }
-    }
-
-    /**
-     * Get the POST format value.
-     */
-    private function getPostFormat(): string
-    {
-        $format = $_POST['format'] ?? '';
-
-        return is_string($format) ? strtolower(trim($format)) : '';
     }
 }

@@ -7,13 +7,13 @@
 import { $ } from './globals.js';
 import { debugLog } from './utils.js';
 import { createToolbar } from './toolbar.js';
-import { createPreview, setupLivePreview, renderPreview, renderForHtmlEditor, togglePreview } from './preview.js';
+import { createPreview, removePreview, setupLivePreview, renderPreview, renderForHtmlEditor, togglePreview } from './preview.js';
 import { createFormatSwitcherStandalone, createFormatSwitcher, ensureFormatField } from './format-switcher.js';
 import {
     configLoaded, destroyRedactor, isConfigPending, redactorSynced,
     restoreRedactor, setRedactorEditable, setupRedactorProtection
 } from './redactor-bridge.js';
-import { setupImageUpload, teardownImageUploadHandlers, triggerImageFileDialog, showUploadError } from './image-upload.js';
+import { setupImageUpload, takeOverUploads, teardownImageUploadHandlers, triggerImageFileDialog, showUploadError } from './image-upload.js';
 import { setupCannedResponseHandler, htmlToMarkdown } from './canned-response.js';
 import {
     wrapSelection, insertHeading, insertLink, insertCodeBlock,
@@ -41,14 +41,20 @@ export class MarkdownEditor {
             ],
             shortcuts: true,
             autoInit: true,
-            compact: false
+            compact: false,
+            // Editor of the same field before osTicket rendered it again
+            replaces: null
         }, options);
 
         this.container = null;
         this.toolbar = null;
         this.previewPane = null;
         this.debounceTimer = null;
-        this.currentFormat = globalConfig.defaultFormat || 'markdown';
+        // Compact editors belong to fields that are often saved as HTML, for example custom ticket fields
+        this.currentFormat = this.options.replaces?.currentFormat
+            || (this.options.compact && this.hasHtmlContent() ? 'html' : globalConfig.defaultFormat)
+            || 'markdown';
+        this.hasPreview = !this.options.compact && Boolean(globalConfig.previewApiUrl);
         this.containsHtml = this.currentFormat === 'html';
         this.formatSwitches = 0;
         this.requestedFormat = this.currentFormat;
@@ -70,9 +76,12 @@ export class MarkdownEditor {
 
         if (this.currentFormat !== 'html') {
             debugLog('Destroying Redactor (not HTML format)', 'DEBUG');
-            // osTicket fills rich text fields with HTML, for example from drafts
-            this.containsHtml = this.textarea.hasClass('richtext') && this.textarea.val().trim() !== '';
+            this.containsHtml = this.hasHtmlContent();
             this.destroyRedactor();
+            if (this.options.replaces) {
+                this.textarea.val(this.options.replaces.textarea.val());
+                this.containsHtml = false;
+            }
             if (this.containsHtml && isConfigPending()) {
                 this.convertContentWhenConfigLoaded();
             } else {
@@ -80,6 +89,7 @@ export class MarkdownEditor {
             }
         } else {
             debugLog('Keeping Redactor (HTML format)', 'DEBUG');
+            if (this.options.compact) this.ensureFormatField();
         }
 
         if (this.options.allowFormatSwitch) {
@@ -90,16 +100,20 @@ export class MarkdownEditor {
             this.createContainer();
         }
 
+        if (this.options.replaces) {
+            takeOverUploads(this, this.options.replaces);
+        }
+
         if (this.options.showToolbar && this.currentFormat !== 'html') {
             this.createToolbar();
         }
 
-        if (this.currentFormat === 'markdown' && !this.options.compact) {
+        if (this.currentFormat === 'markdown' && this.hasPreview) {
             this.createPreview();
             this.setupLivePreview();
         }
 
-        if (this.options.shortcuts && this.currentFormat === 'markdown') {
+        if (this.options.shortcuts) {
             this.setupKeyboardShortcuts();
         }
 
@@ -148,6 +162,7 @@ export class MarkdownEditor {
 
     // Preview
     createPreview() { createPreview(this); }
+    removePreview() { removePreview(this); }
     setupLivePreview() { setupLivePreview(this); }
     renderPreview() { renderPreview(this); }
     togglePreview() { togglePreview(this); }
@@ -180,11 +195,14 @@ export class MarkdownEditor {
     // -- Format switching (orchestrator) --
 
     /**
-     * Compact editors are used for fields that osTicket always saves as HTML,
-     * for example signatures. Their HTML content is not converted.
+     * osTicket fills rich text fields with HTML, for example from drafts
      */
+    hasHtmlContent() {
+        return this.textarea.hasClass('richtext') && this.textarea.val().trim() !== '';
+    }
+
     convertContentToMarkdown() {
-        if (!this.containsHtml || this.options.compact) return;
+        if (!this.containsHtml) return;
 
         this.textarea.val(this.htmlToMarkdown(this.textarea.val()));
         this.containsHtml = false;
@@ -250,11 +268,7 @@ export class MarkdownEditor {
         this.currentFormat = newFormat;
         const switchId = ++this.formatSwitches;
         if (this.container) this.container.attr('data-format', newFormat);
-
-        if (this.formatField) {
-            this.formatField.val(newFormat);
-            debugLog('Updated format field to: ' + newFormat, 'DEBUG');
-        }
+        if (this.formatField) this.ensureFormatField();
 
         this.textarea.removeClass('markdown-active markdown-textarea');
         this.textarea.removeAttr('data-markdown-enabled');
@@ -268,9 +282,7 @@ export class MarkdownEditor {
         if (newFormat === 'html') {
             debugLog('Switching to HTML format', 'DEBUG');
 
-            this.textarea.closest('td').find('.markdown-preview-container').remove();
-            this.previewPane = null;
-            debugLog('Removed all preview containers', 'DEBUG');
+            this.removePreview();
 
             if (this.toolbar) {
                 this.toolbar.remove();
@@ -317,7 +329,7 @@ export class MarkdownEditor {
                 debugLog('Created Markdown toolbar', 'DEBUG');
             }
 
-            if (!this.previewPane && !this.options.compact) {
+            if (!this.previewPane && this.hasPreview) {
                 this.createPreview();
                 this.setupLivePreview();
                 debugLog('Created Markdown preview', 'DEBUG');
@@ -349,7 +361,7 @@ export class MarkdownEditor {
             this.redactorObserver = null;
         }
         if (this.toolbar) this.toolbar.remove();
-        if (this.previewPane) this.previewPane.parent().remove();
+        this.removePreview();
         this.textarea.unwrap();
         this.textarea.unwrap();
         this.textarea.removeClass('markdown-textarea markdown-active');

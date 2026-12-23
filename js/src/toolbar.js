@@ -4,6 +4,7 @@
 
 import { $ } from './globals.js';
 import { getIcon } from './icons.js';
+import { t } from './i18n.js';
 
 /**
  * Create the toolbar with all buttons
@@ -14,7 +15,7 @@ export function createToolbar(editor) {
     editor.toolbar = $('<div>', {
         class: 'markdown-toolbar',
         role: 'toolbar',
-        'aria-label': 'Markdown Formatting Tools'
+        'aria-label': t('Markdown Formatting Tools')
     });
 
     const skipInCompact = ['image'];
@@ -27,7 +28,7 @@ export function createToolbar(editor) {
         }
     });
 
-    if (!editor.options.compact) {
+    if (editor.hasPreview) {
         const previewToggle = createPreviewToggle(editor);
         editor.toolbar.append(previewToggle);
     }
@@ -45,57 +46,57 @@ export function createToolbar(editor) {
 function createToolbarButton(editor, type) {
     const buttons = {
         bold: {
-            title: 'Bold (Ctrl+B)',
+            title: t('Bold (Ctrl+B)'),
             icon: getIcon('bold'),
-            action: () => editor.wrapSelection('**', '**', 'bold text')
+            action: () => editor.wrapSelection('**', '**', t('bold text'))
         },
         italic: {
-            title: 'Italic (Ctrl+I)',
+            title: t('Italic (Ctrl+I)'),
             icon: getIcon('italic'),
-            action: () => editor.wrapSelection('*', '*', 'italic text')
+            action: () => editor.wrapSelection('*', '*', t('italic text'))
         },
         heading: {
-            title: 'Heading (Ctrl+H)',
+            title: t('Heading (Ctrl+H)'),
             icon: getIcon('heading'),
             action: () => editor.insertHeading()
         },
         link: {
-            title: 'Link (Ctrl+K)',
+            title: t('Link (Ctrl+K)'),
             icon: getIcon('link'),
             action: () => editor.insertLink()
         },
         code: {
-            title: 'Inline Code',
+            title: t('Inline Code'),
             icon: getIcon('code'),
-            action: () => editor.wrapSelection('`', '`', 'code')
+            action: () => editor.wrapSelection('`', '`', t('code'))
         },
         codeblock: {
-            title: 'Code Block',
+            title: t('Code Block'),
             icon: getIcon('codeblock'),
             action: () => editor.insertCodeBlock()
         },
         ul: {
-            title: 'Unordered List',
+            title: t('Unordered List'),
             icon: getIcon('list-ul'),
             action: () => editor.insertList('ul')
         },
         ol: {
-            title: 'Ordered List',
+            title: t('Ordered List'),
             icon: getIcon('list-ol'),
             action: () => editor.insertList('ol')
         },
         quote: {
-            title: 'Blockquote',
+            title: t('Blockquote'),
             icon: getIcon('quote'),
             action: () => editor.insertBlockquote()
         },
         hr: {
-            title: 'Horizontal Rule',
+            title: t('Horizontal Rule'),
             icon: getIcon('hr'),
             action: () => editor.insertHorizontalRule()
         },
         image: {
-            title: 'Insert Image',
+            title: t('Insert Image'),
             icon: getIcon('image'),
             action: () => editor._triggerImageFileDialog()
         }
@@ -130,8 +131,8 @@ function createPreviewToggle(editor) {
         type: 'button',
         class: 'markdown-preview-toggle',
         'data-action': 'toggle-preview',
-        title: 'Toggle Preview',
-        'aria-label': 'Toggle Preview',
+        title: t('Toggle Preview'),
+        'aria-label': t('Toggle Preview'),
         html: getIcon('eye'),
         click: (e) => {
             e.preventDefault();

@@ -4,6 +4,7 @@
 
 import { $ } from './globals.js';
 import { debugLog } from './utils.js';
+import { t } from './i18n.js';
 import { cleanRenderedHtml, setRenderedHtml } from './render-html.js';
 
 /**
@@ -12,24 +13,22 @@ import { cleanRenderedHtml, setRenderedHtml } from './render-html.js';
  * @param {object} editor - MarkdownEditor instance
  */
 export function createPreview(editor) {
-    editor.textarea.closest('td').find('.markdown-preview-container').remove();
-    debugLog('Removed all existing preview containers', 'DEBUG');
+    removePreview(editor);
 
     const previewContainer = $('<div>', {
         class: 'markdown-preview-container'
     });
 
     const previewHeader = $('<div>', {
-        class: 'markdown-preview-header',
-        html: '<span>Preview</span>'
-    });
+        class: 'markdown-preview-header'
+    }).append($('<span>', { text: t('Preview') }));
 
     editor.previewPane = $('<div>', {
         class: 'markdown-preview',
         'aria-live': 'polite',
-        'aria-label': 'Markdown Preview',
-        html: '<p class="preview-empty">Preview will be shown here...</p>'
+        'aria-label': t('Markdown Preview')
     });
+    showNotice(editor, t('Preview will be shown here...'));
 
     previewContainer.append(previewHeader, editor.previewPane);
 
@@ -46,6 +45,19 @@ export function createPreview(editor) {
     }
 
     debugLog('Created new preview container', 'DEBUG');
+}
+
+/**
+ * Remove the preview pane of this editor
+ *
+ * @param {object} editor - MarkdownEditor instance
+ */
+export function removePreview(editor) {
+    if (!editor.previewPane) return;
+
+    editor.previewPane.closest('.markdown-preview-container').remove();
+    editor.previewPane = null;
+    debugLog('Removed preview container', 'DEBUG');
 }
 
 /**
@@ -72,14 +84,14 @@ export function renderPreview(editor) {
 
     const markdown = editor.textarea.val();
     if (!markdown.trim()) {
-        editor.previewPane.html('<p class="preview-empty">Preview will be shown here...</p>');
+        showNotice(editor, t('Preview will be shown here...'));
         return;
     }
 
     requestRenderedHtml(
         markdown,
         html => { if (editor.previewPane) setRenderedHtml(editor.previewPane[0], html); },
-        () => { if (editor.previewPane) showPreviewUnavailable(editor); }
+        () => { if (editor.previewPane) showNotice(editor, t('Preview is not available.')); }
     );
 }
 
@@ -143,11 +155,12 @@ function requestRenderedHtml(markdown, onSuccess, onFailure) {
  * Show a notice in place of the preview
  *
  * @param {object} editor - MarkdownEditor instance
+ * @param {string} text
  */
-function showPreviewUnavailable(editor) {
+function showNotice(editor, text) {
     editor.previewPane.empty().append($('<p>', {
         class: 'preview-empty',
-        text: 'Preview is not available.'
+        text
     }));
 }
 

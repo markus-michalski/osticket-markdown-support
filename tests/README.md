@@ -4,12 +4,10 @@ Vollständige Test-Suite für das osTicket Markdown Support Plugin mit Fokus auf
 
 ## 📊 Test Coverage
 
-- **101 Tests** insgesamt
-- **296 Assertions**
 - **3 Test-Suiten:**
-  - ✅ **Security Tests** (20 Tests) - XSS Prevention
-  - ✅ **Unit Tests** (57 Tests) - Markdown Rendering + Edge Cases
-  - ✅ **Integration Tests** (24 Tests) - Plugin Lifecycle
+  - ✅ **Security Tests** - XSS Prevention
+  - ✅ **Unit Tests** - Markdown Rendering + Edge Cases
+  - ✅ **Integration Tests** - Plugin Lifecycle
 
 ## 🚀 Schnellstart
 
@@ -62,7 +60,7 @@ Die **Security-Tests** sind die kritischsten Tests und prüfen die **2-Layer XSS
 - ✅ Mixed Markdown + HTML XSS
 - ✅ Nested XSS attempts
 
-**Alle 20 Security-Tests müssen GRÜN sein!**
+**Alle Security-Tests müssen GRÜN sein!**
 
 ```bash
 composer test:security
@@ -70,7 +68,7 @@ composer test:security
 
 ## 📝 Unit Tests
 
-### Markdown Rendering Tests (30 Tests)
+### Markdown Rendering Tests
 
 Prüft alle Standard-Markdown-Features:
 
@@ -86,7 +84,7 @@ Prüft alle Standard-Markdown-Features:
 - HTML Entities
 - Real-World Ticket Response Example
 
-### Edge Cases Tests (27 Tests)
+### Edge Cases Tests
 
 Prüft Robustheit und Error Handling:
 
@@ -102,7 +100,7 @@ Prüft Robustheit und Error Handling:
 - Mixed Line Endings
 - Binary Data
 
-## 🔧 Integration Tests (24 Tests)
+## 🔧 Integration Tests
 
 Prüft Plugin-Lifecycle und Bootstrap-Prozess:
 

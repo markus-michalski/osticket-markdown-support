@@ -53,6 +53,10 @@ class PluginBootstrapTest extends TestCase
 
         Signal::clearHandlers();
         ConfigCache::resetInstance();
+        \Plugin::$translations = [];
+        \OsticketConfig::$richText = true;
+        $_POST = [];
+        unset($_SERVER['REQUEST_METHOD']);
 
         parent::tearDown();
     }
@@ -259,6 +263,41 @@ class PluginBootstrapTest extends TestCase
         $this->assertSame([3 => ['format' => 'markdown', 'body' => '**a** & b']], FakeDatabase::$updates);
     }
 
+    /**
+     * @testWith [true, "<p><strong>a</strong></p>"]
+     *           [false, "**a**"]
+     */
+    public function testSubmittedMarkdownIsConvertedIfOsTicketExpectsHtml(bool $richText, string $expected): void
+    {
+        \OsticketConfig::$richText = $richText;
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['format' => ['1234567890abcd' => 'markdown'], '1234567890abcd' => '**a**'];
+
+        $this->plugin->bootstrap();
+
+        $this->assertSame($expected, $_POST['1234567890abcd']);
+    }
+
+    public function testEditorAndConfigurationAreTranslated(): void
+    {
+        \Plugin::$translations = require __DIR__ . '/../../i18n/de/LC_MESSAGES/markdown-support.mo.php';
+        $this->plugin->bootstrap();
+
+        ob_start();
+        Signal::send('object.view', new Ticket(123, 'TEST-123'));
+        $output = ob_get_clean();
+        $errors = [];
+        $settings = ['auto_convert_to_markdown' => true, 'enabled' => false];
+        $saved = (new \MarkdownConfig())->pre_save($settings, $errors);
+
+        $this->assertStringContainsString('"Preview":"Vorschau"', $output);
+        $this->assertFalse($saved);
+        $this->assertSame(
+            \Plugin::$translations['Auto-convert requires Markdown Support to be enabled'],
+            $errors['auto_convert_to_markdown']
+        );
+    }
+
     public function testTicketFormHandlerUsesTheSameThreshold(): void
     {
         $handler = new \TicketFormatHandler(['auto_detect_markdown' => true]);
@@ -396,23 +435,20 @@ class PluginBootstrapTest extends TestCase
     }
 
     /**
-     * Test 17: OnThreadEntryCreated respects auto_convert_to_markdown config
+     * @runInSeparateProcess
+     * @testWith [true, "true"]
+     *           [false, "false"]
      */
-    public function testOnThreadEntryCreatedRespectsAutoConvertConfig(): void
+    public function testAgentsGetCompactEditorsOnlyWithRichText(bool $richText, string $expected): void
     {
-        // Disable auto-conversion
-        $this->plugin->getConfig()->set('auto_convert_to_markdown', false);
-
+        define('OSTSCPINC', true);
+        \OsticketConfig::$richText = $richText;
         $this->plugin->bootstrap();
 
-        $mockEntry = new \stdClass();
-        $mockEntry->body = 'Test content';
+        ob_start();
+        Signal::send('object.view', new Ticket(123, 'TEST-123'));
 
-        // Should not throw exception
-        Signal::send('threadentry.created', $mockEntry);
-
-        // If auto-convert is disabled, handler should return early
-        $this->assertTrue(true, 'Handler should not crash when auto-convert is disabled');
+        $this->assertStringContainsString('"compactEditors":' . $expected, ob_get_clean());
     }
 
     /**

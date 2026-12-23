@@ -7,6 +7,7 @@ namespace MarkdownSupport\Signal;
 use MarkdownSupport\Config\ConfigCache;
 use MarkdownSupport\Format\TextFingerprint;
 use MarkdownSupport\Http\MarkdownPostProcessor;
+use MarkdownSupport\Http\SubmittedFormats;
 
 /**
  * ThreadEntryHandler - Handles thread entry creation signals
@@ -110,16 +111,14 @@ final class ThreadEntryHandler
         }
 
         // Detect and set format
-        $format = $this->detectFormat();
+        $format = $this->detectFormat($entry);
 
         if ($format !== null) {
             $this->updateEntryFormat($entry, $format);
         }
 
         // Auto-convert to Markdown if enabled
-        if ($this->shouldAutoConvert($entry)) {
-            $this->autoConvertToMarkdown($entry);
-        }
+        $this->autoConvertToMarkdown($entry);
     }
 
     private function isApiMessage(object $entry): bool
@@ -234,62 +233,49 @@ final class ThreadEntryHandler
      *
      * @return string|null Format if detected, null otherwise
      */
-    private function detectFormat(): ?string
+    private function detectFormat(object $entry): ?string
     {
-        if (isset($_POST['format']) && $_POST['format'] !== '') {
-            return is_string($_POST['format']) ? $this->validateFormat($_POST['format']) : null;
-        }
+        $format = SubmittedFormats::ofEntryType($this->getEntryType($entry));
 
-        return null;
+        return $format === '' ? null : $this->validateFormat($format);
     }
 
     /**
-     * Check if auto-conversion should be applied
-     */
-    private function shouldAutoConvert(object $entry): bool
-    {
-        // Only if enabled in config
-        if (!$this->configCache->get('auto_convert_to_markdown', false)) {
-            return false;
-        }
-
-        // Only if format was not explicitly set
-        if (isset($_POST['format']) && $_POST['format'] !== '') {
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
-     * Auto-convert entry to Markdown if content contains Markdown syntax
+     * Mark the entry as Markdown if its text contains Markdown syntax and no format was chosen
      */
     private function autoConvertToMarkdown(object $entry): void
     {
-        if ($this->detector === null) {
+        if ($this->detector === null || !$this->configCache->get('auto_convert_to_markdown', false)) {
             return;
         }
 
-        $postBody = $this->getPostBody();
-        if ($postBody === null) {
-            return;
-        }
-
-        if ($this->detector->hasMarkdownSyntax($postBody, $this->getThreshold())) {
+        $text = $this->getTextWithoutFormat($entry);
+        if ($text !== null && $this->detector->hasMarkdownSyntax($text, $this->getThreshold())) {
             $this->updateEntryFormat($entry, 'markdown');
         }
     }
 
     /**
-     * Get body content from POST data
+     * Get the submitted text of the entry if it was sent without a format
      */
-    private function getPostBody(): ?string
+    private function getTextWithoutFormat(object $entry): ?string
     {
-        $fields = ['response', 'note', 'message', 'body'];
+        $type = $this->getEntryType($entry);
+        if (SubmittedFormats::ofEntryType($type) !== '') {
+            return null;
+        }
 
-        foreach ($fields as $field) {
-            if (isset($_POST[$field]) && is_string($_POST[$field]) && $_POST[$field] !== '') {
-                return $_POST[$field];
+        $field = SubmittedFormats::FIELD_BY_TYPE[$type] ?? '';
+        if (!SubmittedFormats::arePerField()) {
+            $fields = [$field, 'body']; // Edited entries are in "body"
+        } else {
+            // The message of a web form has a hashed name, osTicket copies it to this one
+            $fields = $type === 'M' ? [] : [$field];
+        }
+
+        foreach ($fields as $name) {
+            if (isset($_POST[$name]) && is_string($_POST[$name]) && $_POST[$name] !== '') {
+                return $_POST[$name];
             }
         }
 
@@ -372,6 +358,14 @@ final class ThreadEntryHandler
         }
 
         return null;
+    }
+
+    /**
+     * Get entry type: M (message), R (response) or N (note)
+     */
+    private function getEntryType(object $entry): string
+    {
+        return method_exists($entry, 'getType') ? (string) $entry->getType() : '';
     }
 
     /**

@@ -15,8 +15,12 @@ final class AssetInjectorTest extends TestCase
 {
     private ConfigCache $configCache;
 
+    /** @var array<string, mixed> */
+    private array $originalServer;
+
     protected function setUp(): void
     {
+        $this->originalServer = $_SERVER;
         ConfigCache::resetInstance();
         $this->configCache = ConfigCache::getInstance();
         $this->configCache->populate([
@@ -29,6 +33,8 @@ final class AssetInjectorTest extends TestCase
 
     protected function tearDown(): void
     {
+        $_SERVER = $this->originalServer;
+        unset($GLOBALS['thisclient']);
         ConfigCache::resetInstance();
     }
 
@@ -172,5 +178,95 @@ final class AssetInjectorTest extends TestCase
         $this->assertStringContainsString('markdown-editor.css', $html);
         // No version parameter when version is empty
         $this->assertStringNotContainsString('?v=', $html);
+    }
+
+    /**
+     * @test
+     * @dataProvider editorPageProvider
+     */
+    public function it_is_active_on_pages_with_ticket_editors(string $script, bool $expected): void
+    {
+        $_SERVER['SCRIPT_NAME'] = $script;
+        $injector = new AssetInjector('/plugins/markdown-support', $this->configCache);
+
+        $this->assertSame($expected, $injector->isEditorPage());
+    }
+
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public function editorPageProvider(): array
+    {
+        return [
+            'agent or client tickets' => ['/scp/tickets.php', true],
+            'new ticket by a client' => ['/open.php', true],
+            'client profile' => ['/profile.php', false],
+        ];
+    }
+
+    /** @test */
+    public function clients_get_the_editor_for_the_message_only(): void
+    {
+        $injector = new AssetInjector('/plugins/markdown-support', $this->configCache);
+
+        $this->assertStringContainsString('"compactEditors":false', $injector->getAssetsHtml());
+    }
+
+    /**
+     * @test
+     * @runInSeparateProcess
+     */
+    public function agents_get_compact_editors_and_the_preview(): void
+    {
+        define('OSTSCPINC', true);
+        $html = (new AssetInjector('/plugins/markdown-support', $this->configCache))->getAssetsHtml();
+
+        $this->assertStringContainsString('"compactEditors":true', $html);
+        $this->assertStringContainsString('"previewApiUrl":"/scp/ajax.php/markdown/preview"', $html);
+    }
+
+    /**
+     * @test
+     * @runInSeparateProcess
+     */
+    public function agents_get_no_compact_editors_without_rich_text(): void
+    {
+        define('OSTSCPINC', true);
+        $injector = new AssetInjector('/plugins/markdown-support', $this->configCache, null, static function (): bool {
+            return false;
+        });
+
+        $this->assertStringContainsString('"compactEditors":false', $injector->getAssetsHtml());
+    }
+
+    /** @test */
+    public function the_preview_is_only_offered_to_signed_in_clients(): void
+    {
+        $injector = new AssetInjector('/plugins/markdown-support', $this->configCache);
+        $this->assertStringContainsString('"previewApiUrl":""', $injector->getAssetsHtml());
+
+        $GLOBALS['thisclient'] = new \stdClass();
+        $html = $injector->getAssetsHtml();
+
+        $this->assertStringContainsString('"previewApiUrl":"/ajax.php/markdown/preview"', $html);
+    }
+
+    /** @test */
+    public function editor_texts_are_translated_when_the_page_is_sent(): void
+    {
+        $language = 'en';
+        $injector = new AssetInjector(
+            '/plugins/markdown-support',
+            $this->configCache,
+            static function (string $text) use (&$language): string {
+                return $language . ':' . $text . '</script>';
+            }
+        );
+        $language = 'de';
+
+        $html = $injector->getAssetsHtml();
+
+        $this->assertStringContainsString('"Preview":"de:Preview', $html);
+        $this->assertSame(2, substr_count($html, '</script>'), 'a text must not end the script');
     }
 }

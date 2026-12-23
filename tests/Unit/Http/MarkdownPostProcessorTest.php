@@ -224,4 +224,125 @@ final class MarkdownPostProcessorTest extends TestCase
 
         self::assertSame('**b**', $_POST['note']);
     }
+
+    public function testOnlyFieldsInMarkdownFormatAreConverted(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = [
+            'format' => ['response' => 'html', 'note' => 'markdown'],
+            'response' => '<p>**a**</p>',
+            'note' => '**b**',
+        ];
+
+        $this->processor->preProcess();
+
+        self::assertSame('<p>**a**</p>', $_POST['response']);
+        self::assertStringContainsString('<strong>b</strong>', $_POST['note']);
+        self::assertSame(['response' => 'html', 'note' => 'html'], $_POST['format']);
+        self::assertNull($this->processor->getOriginal('response'));
+    }
+
+    public function testFormatOfEmptyFieldIsDropped(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['format' => ['response' => 'markdown', 'note' => 'markdown'], 'response' => '**a**', 'note' => ''];
+
+        $this->processor->preProcess();
+
+        self::assertSame(['response' => 'html'], $_POST['format']);
+    }
+
+    public function testFieldFormatsThatAreNotTextAreIgnored(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['format' => ['note' => ['markdown']], 'note' => '**b**'];
+
+        $this->processor->preProcess();
+
+        self::assertSame('**b**', $_POST['note']);
+    }
+
+    /**
+     * osTicket names the message field in web forms with a hash, a digits-only one is an integer key
+     *
+     * @testWith ["12345678901234"]
+     *           ["1234567890abcd"]
+     *           ["1234567890abcdef"]
+     *           ["comments"]
+     *           ["body"]
+     *           ["signature"]
+     */
+    public function testEveryFieldInMarkdownFormatIsConverted(string $name): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['format' => [$name => 'markdown'], $name => "# T\n\n- a\n- b"];
+
+        $this->processor->preProcess();
+
+        self::assertStringContainsString('<li>a</li>', $_POST[$name]);
+        self::assertSame("# T\n\n- a\n- b", $this->processor->getOriginal($name));
+    }
+
+    public function testRequestVariablesAreConvertedOnlyIfTheyAreTheSameText(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['format' => ['comments' => 'markdown', 'note' => 'markdown'], 'comments' => '**a**', 'note' => '**b**'];
+        $_REQUEST = ['comments' => '**a**', 'note' => 'from the URL'];
+
+        $this->processor->preProcess();
+        $request = $_REQUEST;
+        $_REQUEST = [];
+
+        self::assertSame(['comments' => $_POST['comments'], 'note' => 'from the URL'], $request);
+        self::assertStringContainsString('<strong>a</strong>', $request['comments']);
+    }
+
+    public function testMarkdownWithoutVisibleTextIsNotConverted(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['format' => ['note' => 'markdown'], 'note' => '[a]: https://example.org'];
+
+        $this->processor->preProcess();
+
+        self::assertSame(['format' => [], 'note' => '[a]: https://example.org'], $_POST);
+        self::assertFalse($this->processor->wasProcessed());
+    }
+
+    /**
+     * Without rich text, osTicket stores and mails the submitted text as it is
+     */
+    public function testMarkdownIsNotReplacedWhenRichTextIsDisabled(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['format' => ['response' => 'markdown'], 'response' => '**a** <b>'];
+        $processor = new MarkdownPostProcessor(static function (): bool {
+            return false;
+        });
+
+        $processor->preProcess();
+
+        self::assertSame(['format' => ['response' => 'text'], 'response' => '**a** <b>'], $_POST);
+        self::assertSame('**a** <b>', $processor->getOriginal('response'));
+    }
+
+    /**
+     * @testWith [["markdown", "markdown", "markdown"], 1]
+     *           [["html", "html", "html"], 0]
+     *
+     * @param string[] $formats
+     */
+    public function testRichTextSettingIsReadOncePerRequest(array $formats, int $expected): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $fields = ['response', 'note', 'comments'];
+        $_POST = array_fill_keys($fields, '**a**') + ['format' => array_combine($fields, $formats)];
+        $calls = 0;
+
+        (new MarkdownPostProcessor(static function () use (&$calls): bool {
+            $calls++;
+            return true;
+        }))->preProcess();
+
+        self::assertSame($expected, $calls);
+    }
 }

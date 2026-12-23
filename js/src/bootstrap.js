@@ -5,6 +5,7 @@
 import { $ } from './globals.js';
 import { debugLog } from './utils.js';
 import { MarkdownEditor } from './core.js';
+import { canSendFormat } from './format-switcher.js';
 
 /**
  * Register jQuery plugin $.fn.markdownEditor
@@ -20,6 +21,71 @@ export function registerPlugin() {
             $this.data('markdownEditor', editor);
         });
     };
+}
+
+/** Message fields of web forms, which osTicket names with a hash */
+const messageSelector = 'textarea[data-draft-namespace="ticket.client"], textarea[data-draft-namespace="ticket.staff"]';
+
+const primarySelectors = [
+    'textarea[name="response"]',
+    'textarea[name="message"]',
+    'textarea[name="note"]',
+    messageSelector,
+    'textarea.markdown-enabled',
+    'textarea[data-markdown="true"]'
+];
+
+const secondarySelectors = [
+    'textarea.richtext'
+];
+
+function getSelectors() {
+    const { compactEditors } = window.osTicketMarkdownConfig || {};
+    return compactEditors === false ? primarySelectors : [...primarySelectors, ...secondarySelectors];
+}
+
+/** Last editor of the message field per form */
+const messageEditors = new WeakMap();
+
+/**
+ * osTicket renders the message field again when another help topic is selected.
+ * It then contains the text without its line breaks.
+ *
+ * Only a field in the same form is the same text: agents change between tickets
+ * without a page load, and the fields of the next ticket have the same names.
+ *
+ * @returns {object|null} Editor of the replaced field
+ */
+function getReplacedEditor($textarea) {
+    const editor = messageEditors.get($textarea[0].form);
+    if (!editor || !$textarea.is(messageSelector)) return null;
+
+    return editor.textarea[0].isConnected ? null : editor;
+}
+
+/**
+ * Create the editor for a text field, a compact one if it is not part of a thread entry
+ *
+ * @param {jQuery} $textarea
+ */
+export function initializeEditor($textarea) {
+    if (!$textarea.is(getSelectors().join(','))) return;
+
+    const name = $textarea.attr('name');
+    const compact = !$textarea.is(primarySelectors.join(','));
+    // Without a format, the Markdown would be saved as HTML, for example in translations
+    if (compact && !canSendFormat(name)) return;
+
+    debugLog(`Initializing editor for textarea: ${name} (compact: ${compact})`, 'INFO');
+    $textarea.markdownEditor({
+        previewPosition: 'bottom',
+        debounceDelay: 500,
+        compact,
+        replaces: getReplacedEditor($textarea)
+    });
+
+    const { form } = $textarea[0];
+    if (form && $textarea.is(messageSelector)) messageEditors.set(form, $textarea.data('markdownEditor'));
 }
 
 /**
@@ -76,26 +142,7 @@ export function autoInit() {
 
         preventRedactorReInitialization();
 
-        const primarySelectors = [
-            'textarea[name="response"]',
-            'textarea[name="message"]',
-            'textarea[name="note"]',
-            'textarea.markdown-enabled',
-            'textarea[data-markdown="true"]'
-        ];
-
-        const secondarySelectors = [
-            'textarea.richtext'
-        ];
-
-        const selectors = [...primarySelectors, ...secondarySelectors];
-
-        function isPrimaryTextarea($textarea) {
-            const name = $textarea.attr('name') || '';
-            return ['response', 'message', 'note'].includes(name) ||
-                $textarea.hasClass('markdown-enabled') ||
-                $textarea.attr('data-markdown') === 'true';
-        }
+        const selectors = getSelectors();
 
         function initializeMarkdownEditors() {
             let attemptCount = 0;
@@ -117,13 +164,7 @@ export function autoInit() {
 
                             const hasRedactor = $textarea.data('redactor') || $textarea.siblings('.redactor-box').length > 0;
                             if (hasRedactor || attemptCount >= maxAttempts) {
-                                const compact = !isPrimaryTextarea($textarea);
-                                debugLog(`Initializing editor for textarea: ${$textarea.attr('name')} (attempt ${attemptCount}, compact: ${compact})`, 'INFO');
-                                $textarea.markdownEditor({
-                                    previewPosition: 'bottom',
-                                    debounceDelay: 500,
-                                    compact: compact
-                                });
+                                initializeEditor($textarea);
                             }
                         });
                     }
@@ -183,13 +224,7 @@ export function autoInit() {
                             }
 
                             if ($textarea.is(':visible') || $textarea.parent().is(':visible')) {
-                                const compact = !isPrimaryTextarea($textarea);
-                                debugLog(`Initializing dynamically added textarea: ${$textarea.attr('name')} (compact: ${compact})`, 'INFO');
-                                $textarea.markdownEditor({
-                                    previewPosition: 'bottom',
-                                    debounceDelay: 500,
-                                    compact: compact
-                                });
+                                initializeEditor($textarea);
                             }
                         });
                     });

@@ -168,8 +168,20 @@ class MarkdownPlugin extends Plugin
         $pluginUrl = $this->getPluginUrl();
 
         $this->corePatcher = new CorePatcher($this->getIncludeDir());
-        $this->assetInjector = new AssetInjector($pluginUrl, ConfigCache::getInstance());
-        $this->postProcessor = new MarkdownPostProcessor();
+        // osTicket loads its own configuration after the plugins
+        $isRichTextEnabled = static function (): bool {
+            return !class_exists('OsticketConfig') || (bool) (new \OsticketConfig())->isRichTextEnabled();
+        };
+        $this->assetInjector = new AssetInjector(
+            $pluginUrl,
+            ConfigCache::getInstance(),
+            static function (string $text): string {
+                [$translate] = \MarkdownConfig::translate();
+                return (string) $translate($text);
+            },
+            $isRichTextEnabled
+        );
+        $this->postProcessor = new MarkdownPostProcessor($isRichTextEnabled);
         $this->threadEntryHandler = new ThreadEntryHandler(
             ConfigCache::getInstance(),
             $this->createMarkdownDetector(),

@@ -13,6 +13,17 @@ namespace MarkdownSupport\Tests\Mocks;
  * Mock Plugin base class
  */
 class Plugin {
+    /** @var array<string, string> */
+    public static $translations = [];
+
+    public static function translate($domain) {
+        $translations = self::$translations;
+        return [
+            function ($text) use ($translations) { return $translations[$text] ?? $text; },
+            function ($singular, $plural, $n) { return $n != 1 ? $plural : $singular; },
+        ];
+    }
+
     protected $config;
     protected $instances = [];
 
@@ -64,6 +75,21 @@ class Plugin {
 // Make Plugin available globally for class.MarkdownPlugin.php
 if (!class_exists('Plugin', false)) {
     class_alias(Plugin::class, 'Plugin');
+}
+
+/**
+ * Mock OsticketConfig class
+ */
+class OsticketConfig {
+    public static $richText = true;
+
+    public function isRichTextEnabled() {
+        return self::$richText;
+    }
+}
+
+if (!class_exists('OsticketConfig', false)) {
+    class_alias(OsticketConfig::class, 'OsticketConfig');
 }
 
 /**

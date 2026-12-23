@@ -8,9 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Nothing yet
+- The client form for new tickets (`open.php`) offers the Markdown editor. Visitors who are not signed in have no preview, because it requires a login; if they switch from Markdown to HTML, their text is not rendered
 
 ### Changed
+- In the client portal, only the message field gets the Markdown editor; other rich text fields are saved as HTML and keep osTicket's editor
+- Markdown in rich text fields that are not part of a thread, such as custom ticket fields, is saved as formatted HTML, because osTicket has no Markdown format for them. With rich text disabled in osTicket, these fields keep osTicket's editor
+- Embedded videos become links when switching from HTML to Markdown; so far they were removed
 - CI fails when the PHPUnit run is cut short, for example by `exit` in tested code
 - Markdown auto-detection needs a clearer signal, also in web forms: lists need at least two items of the same level (nested items and indented lines can be between them), a heading with a single `#` needs a blank line or the end of the text after it, and italic text, inline code, quotes or horizontal rules alone are no longer enough
 - With auto-convert on, tickets created over the API are now converted, too; send the format `text` for machine-generated text that has to stay as it is
@@ -28,6 +31,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Editor assets are no longer appended to PDF print output or other output that is not an HTML document
 - Markdown auto-detection works for tickets created over the JSON and XML API; with detection or an explicit `markdown` format, headings, quotes and blank lines are kept. JSON messages are stored as written, except for emoji and some symbols (such as `©`, `°` and `✓`), which osTicket removes. In XML messages, osTicket removes spaces and line breaks next to entities such as `&gt;` and `&amp;` before the plugin gets the text: put the message in a CDATA section. In XML requests over 4 KB, single spaces or line breaks can be lost even then, so use JSON for long messages
 - The short format names of the API Endpoints plugin (`md`, `plain` and `txt`) are recognized for API messages
+- Keyboard shortcuts work after switching from HTML to Markdown, and no longer act in HTML format
+- Editors in one form can use different formats: the format is sent per field as `format[<field name>]` and stored with the matching thread entry. A single `format` value, as in API requests, still applies to the whole request
+- Ticket messages, client replies, task descriptions and comments in dialogs keep their line breaks and structure in Markdown format. The forms for ticket messages and client replies show the full editor with image upload and, for signed-in users, a preview
+- Rich text fields with existing content, such as an edited HTML entry, open in HTML format instead of showing their HTML tags. An edited HTML entry only becomes a Markdown entry if you switch to Markdown
+- The format selection is always above the text and stays there after switching from HTML to Markdown
+- Images that clients upload in the Markdown editor are kept when the ticket or reply is saved
+- Selecting another help topic keeps the Markdown text of a new ticket
+- With rich text disabled in osTicket, emails contain the Markdown text instead of HTML tags
+- All texts of the editor are translated into the user's language, so far some were always English and others always German; the German translation is complete
+- The German translation is also used with osTicket's language pack `de`; it was only found for the locale `de_DE`. If PHP uses APCu, restart PHP or clear its cache after the update, because osTicket keeps translations there
 
 ### Security
 - Nothing yet

@@ -6,6 +6,7 @@
 
 import { $ } from './globals.js';
 import { debugLog, insertTextAtCursor, replacePlaceholder } from './utils.js';
+import { t } from './i18n.js';
 
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/bmp'];
 
@@ -90,6 +91,31 @@ export function setupImageUpload(editor) {
 }
 
 /**
+ * Continue the uploads and the draft of an editor whose field was replaced
+ *
+ * @param {object} editor - MarkdownEditor instance
+ * @param {object} previous - Replaced MarkdownEditor instance
+ */
+export function takeOverUploads(editor, previous) {
+    previous.successor = editor;
+    editor.uploads = previous.uploads;
+    editor.uploadCounter = previous.uploadCounter;
+    editor.uploadUrl = previous.uploadUrl;
+    editor.draftId = previous.draftId;
+    if (editor.draftId) submitDraft(editor);
+    if (editor.container && previous.container) {
+        editor.container.append(previous.container.find('.markdown-upload-indicator'));
+    }
+}
+
+/**
+ * Get the editor that shows the text now
+ */
+function getCurrentEditor(editor) {
+    return editor.successor ? getCurrentEditor(editor.successor) : editor;
+}
+
+/**
  * Remove image upload event handlers
  *
  * @param {object} editor - MarkdownEditor instance
@@ -134,7 +160,7 @@ function updateUploadUrl(editor) {
 function uploadImage(editor, file) {
     editor.uploadCounter++;
     const uploadId = editor.uploadCounter;
-    const placeholder = `![Uploading image-${uploadId}...]()`;
+    const placeholder = `![${t('Uploading image...')} ${uploadId}]()`;
 
     insertTextAtCursor(editor, placeholder);
     showUploadProgress(editor, uploadId);
@@ -147,27 +173,44 @@ function uploadImage(editor, file) {
         debugLog('CSRF token not found - upload aborted', 'ERROR');
         replacePlaceholder(editor, placeholder, '');
         hideUploadProgress(editor, uploadId);
-        showUploadError(editor, 'Upload failed: Security token not found. Please reload the page.');
+        showUploadError(editor, t('Upload failed: Security token not found. Please reload the page.'));
         return;
     }
 
     formData.append('__CSRFToken__', csrfToken);
 
-    $.ajax({
-        url: editor.uploadUrl,
-        type: 'POST',
-        data: formData,
-        processData: false,
-        contentType: false,
-        dataType: 'json',
-        global: false,
-        success: (response) => {
-            handleUploadSuccess(editor, response, placeholder, uploadId);
-        },
-        error: (xhr) => {
-            handleUploadError(editor, xhr, placeholder, uploadId);
-        }
-    });
+    // The first upload creates the draft that all images of the text belong to
+    editor.uploads = (editor.uploads || Promise.resolve()).then(() => new Promise((resolve) => {
+        $.ajax({
+            url: getCurrentEditor(editor).uploadUrl,
+            type: 'POST',
+            data: formData,
+            processData: false,
+            contentType: false,
+            dataType: 'json',
+            global: false,
+            success: (response) => {
+                handleUploadSuccess(getCurrentEditor(editor), response, placeholder, uploadId);
+                resolve();
+            },
+            error: (xhr) => {
+                handleUploadError(getCurrentEditor(editor), xhr, placeholder, uploadId);
+                resolve();
+            }
+        });
+    }));
+}
+
+/**
+ * Submit the draft, without which osTicket removes the images of clients
+ */
+function submitDraft(editor) {
+    const $form = $(editor.textarea[0].form);
+    editor.textarea.attr('data-draft-id', editor.draftId);
+    if ($form.find('input[name="draft_id"]').length === 0) {
+        $form.append($('<input>', { type: 'hidden', name: 'draft_id' }));
+    }
+    $form.find('input[name="draft_id"]').val(editor.draftId);
 }
 
 /**
@@ -178,7 +221,7 @@ function handleUploadSuccess(editor, response, placeholder, uploadId) {
 
     const keys = Object.keys(response);
     if (keys.length === 0) {
-        replacePlaceholder(editor, placeholder, '![Upload failed]()');
+        replacePlaceholder(editor, placeholder, `![${t('Upload failed')}]()`);
         return;
     }
 
@@ -190,6 +233,7 @@ function handleUploadSuccess(editor, response, placeholder, uploadId) {
         updateUploadUrl(editor);
         debugLog('Draft ID set to: ' + editor.draftId, 'DEBUG');
     }
+    if (editor.draftId) submitDraft(editor);
 
     const rawUrl = fileData.url || 'file.php?key=' + String(fileData.id) + '&disposition=inline';
     const imageUrl = /^https?:\/\//.test(rawUrl) || /file\.php\?/.test(rawUrl) ? rawUrl : '#invalid-url';
@@ -206,7 +250,7 @@ function handleUploadSuccess(editor, response, placeholder, uploadId) {
 function handleUploadError(editor, xhr, placeholder, uploadId) {
     hideUploadProgress(editor, uploadId);
 
-    let errorMsg = 'Upload failed';
+    let errorMsg = t('Upload failed');
     try {
         const resp = JSON.parse(xhr.responseText);
         if (resp.error) errorMsg = String(resp.error).substring(0, 200);
@@ -228,9 +272,12 @@ function showUploadProgress(editor, uploadId) {
     if (!editor.container) return;
     const $indicator = $('<div>', {
         class: 'markdown-upload-indicator',
-        'data-upload-id': uploadId,
-        html: '<span class="markdown-upload-spinner"></span> <span class="markdown-upload-text">Uploading image...</span>'
-    });
+        'data-upload-id': uploadId
+    }).append(
+        $('<span>', { class: 'markdown-upload-spinner' }),
+        ' ',
+        $('<span>', { class: 'markdown-upload-text', text: t('Uploading image...') })
+    );
     editor.container.append($indicator);
 }
 
@@ -262,7 +309,7 @@ export function showUploadError(editor, message) {
  */
 export function triggerImageFileDialog(editor) {
     if (!editor.uploadUrl) {
-        showUploadError(editor, 'Image upload not available \u2014 no draft context found.');
+        showUploadError(editor, t('Image upload is not available for this field.'));
         return;
     }
 

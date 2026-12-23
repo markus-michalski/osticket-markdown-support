@@ -23,8 +23,29 @@ final class AssetInjector
     private string $pluginUrl;
     private ConfigCache $configCache;
 
-    public function __construct(string $pluginUrl, ConfigCache $configCache)
-    {
+    /** @var callable(string): string */
+    private $translate;
+
+    /** @var callable(): bool */
+    private $isRichTextEnabled;
+
+    /**
+     * @param callable(string): string|null $translate Called when the page is sent, because
+     *     osTicket does not know the language of the user before
+     * @param callable(): bool|null $isRichTextEnabled Whether osTicket expects HTML
+     */
+    public function __construct(
+        string $pluginUrl,
+        ConfigCache $configCache,
+        ?callable $translate = null,
+        ?callable $isRichTextEnabled = null
+    ) {
+        $this->isRichTextEnabled = $isRichTextEnabled ?? static function (): bool {
+            return true;
+        };
+        $this->translate = $translate ?? static function (string $text): string {
+            return $text;
+        };
         $this->pluginUrl = rtrim($pluginUrl, '/');
         $this->configCache = $configCache;
     }
@@ -40,7 +61,7 @@ final class AssetInjector
         $requestUri = $_SERVER['REQUEST_URI'] ?? '';
 
         // Pages that need the editor
-        return in_array($script, ['tickets.php', 'ticket.php'], true)
+        return in_array($script, ['tickets.php', 'ticket.php', 'open.php'], true)
             || ($script === 'ajax.php' && strpos($requestUri, 'ticket') !== false);
     }
 
@@ -152,10 +173,14 @@ final class AssetInjector
             'allowFormatSwitch' => $allowFormatSwitch,
             'showToolbar' => $showToolbar,
             'previewApiUrl' => $previewApiUrl,
+            // Other rich text fields of clients are saved as HTML. Without rich text, only
+            // custom fields with their own HTML option are left, and they need HTML
+            'compactEditors' => self::isAgentPage() && ($this->isRichTextEnabled)(),
+            'texts' => array_combine(EditorTexts::ALL, array_map($this->translate, EditorTexts::ALL)),
         ];
 
         return '<script>' . "\n"
-            . 'window.osTicketMarkdownConfig = ' . json_encode($config, JSON_UNESCAPED_SLASHES) . ';' . "\n"
+            . 'window.osTicketMarkdownConfig = ' . json_encode($config, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) . ';' . "\n"
             . '</script>' . "\n";
     }
 
@@ -177,11 +202,22 @@ final class AssetInjector
 
     /**
      * Get the preview URL below osTicket's ajax.php for agents or clients
+     *
+     * @return string Empty without a login, which the preview requires
      */
     private function getPreviewApiUrl(): string
     {
+        if (!self::isAgentPage() && empty($GLOBALS['thisclient'])) {
+            return '';
+        }
+
         return (defined('ROOT_PATH') ? ROOT_PATH : '/')
-            . (defined('OSTSCPINC') ? 'scp/' : '')
+            . (self::isAgentPage() ? 'scp/' : '')
             . 'ajax.php/' . PreviewController::ROUTE;
+    }
+
+    private static function isAgentPage(): bool
+    {
+        return defined('OSTSCPINC');
     }
 }
