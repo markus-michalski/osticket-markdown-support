@@ -8,9 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Nothing yet
+- The client form for new tickets (`open.php`) offers the Markdown editor. Visitors who are not signed in have no preview, because it requires a login; if they switch from Markdown to HTML, their text is not rendered
 
 ### Changed
+- In the client portal, only the message field gets the Markdown editor; other rich text fields are saved as HTML and keep osTicket's editor
 - CI fails when the PHPUnit run is cut short, for example by `exit` in tested code
 - Markdown auto-detection needs a clearer signal, also in web forms: lists need at least two items of the same level (nested items and indented lines can be between them), a heading with a single `#` needs a blank line or the end of the text after it, and italic text, inline code, quotes or horizontal rules alone are no longer enough
 - With auto-convert on, tickets created over the API are now converted, too; send the format `text` for machine-generated text that has to stay as it is
@@ -30,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The short format names of the API Endpoints plugin (`md`, `plain` and `txt`) are recognized for API messages
 - Keyboard shortcuts work after switching from HTML to Markdown, and no longer act in HTML format
 - Editors in one form can use different formats: the format is sent per field as `format[<field name>]` and stored with the matching thread entry. A single `format` value, as in API requests, still applies to the whole request
+- Ticket messages and client replies keep their line breaks and structure in Markdown format, and their forms show the full editor with preview and image upload
+- Images that clients upload in the Markdown editor are kept when the ticket or reply is saved
+- Selecting another help topic keeps the Markdown text of a new ticket
+- With rich text disabled in osTicket, emails contain the Markdown text instead of HTML tags
 
 ### Security
 - Nothing yet

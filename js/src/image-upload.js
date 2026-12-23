@@ -153,21 +153,38 @@ function uploadImage(editor, file) {
 
     formData.append('__CSRFToken__', csrfToken);
 
-    $.ajax({
-        url: editor.uploadUrl,
-        type: 'POST',
-        data: formData,
-        processData: false,
-        contentType: false,
-        dataType: 'json',
-        global: false,
-        success: (response) => {
-            handleUploadSuccess(editor, response, placeholder, uploadId);
-        },
-        error: (xhr) => {
-            handleUploadError(editor, xhr, placeholder, uploadId);
-        }
-    });
+    // The first upload creates the draft that all images of the text belong to
+    editor.uploads = (editor.uploads || Promise.resolve()).then(() => new Promise((resolve) => {
+        $.ajax({
+            url: editor.uploadUrl,
+            type: 'POST',
+            data: formData,
+            processData: false,
+            contentType: false,
+            dataType: 'json',
+            global: false,
+            success: (response) => {
+                handleUploadSuccess(editor, response, placeholder, uploadId);
+                resolve();
+            },
+            error: (xhr) => {
+                handleUploadError(editor, xhr, placeholder, uploadId);
+                resolve();
+            }
+        });
+    }));
+}
+
+/**
+ * Submit the draft, without which osTicket removes the images of clients
+ */
+function submitDraft(editor) {
+    const $form = editor.textarea.closest('form');
+    editor.textarea.attr('data-draft-id', editor.draftId);
+    if ($form.find('input[name="draft_id"]').length === 0) {
+        $form.append($('<input>', { type: 'hidden', name: 'draft_id' }));
+    }
+    $form.find('input[name="draft_id"]').val(editor.draftId);
 }
 
 /**
@@ -190,6 +207,7 @@ function handleUploadSuccess(editor, response, placeholder, uploadId) {
         updateUploadUrl(editor);
         debugLog('Draft ID set to: ' + editor.draftId, 'DEBUG');
     }
+    if (editor.draftId) submitDraft(editor);
 
     const rawUrl = fileData.url || 'file.php?key=' + String(fileData.id) + '&disposition=inline';
     const imageUrl = /^https?:\/\//.test(rawUrl) || /file\.php\?/.test(rawUrl) ? rawUrl : '#invalid-url';

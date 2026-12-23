@@ -40,6 +40,8 @@ export function createFormatSwitcherStandalone(editor) {
             'border-radius': '4px',
             'font-size': '14px',
             'min-width': '150px',
+            // osTicket's client theme moves it in front of the label
+            'float': 'none',
             'background-color': '#fff'
         },
         change: (e) => editor.switchFormat(e.target.value)

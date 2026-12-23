@@ -12,8 +12,7 @@ import { cleanRenderedHtml, setRenderedHtml } from './render-html.js';
  * @param {object} editor - MarkdownEditor instance
  */
 export function createPreview(editor) {
-    editor.textarea.closest('td').find('.markdown-preview-container').remove();
-    debugLog('Removed all existing preview containers', 'DEBUG');
+    removePreview(editor);
 
     const previewContainer = $('<div>', {
         class: 'markdown-preview-container'
@@ -46,6 +45,19 @@ export function createPreview(editor) {
     }
 
     debugLog('Created new preview container', 'DEBUG');
+}
+
+/**
+ * Remove the preview pane of this editor
+ *
+ * @param {object} editor - MarkdownEditor instance
+ */
+export function removePreview(editor) {
+    if (!editor.previewPane) return;
+
+    editor.previewPane.closest('.markdown-preview-container').remove();
+    editor.previewPane = null;
+    debugLog('Removed preview container', 'DEBUG');
 }
 
 /**

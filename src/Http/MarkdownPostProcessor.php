@@ -28,7 +28,7 @@ final class MarkdownPostProcessor
     /** @var array<string, string> Original Markdown content per field */
     private array $originals = [];
 
-    /** @var array<string, string> Expected HTML in the database per field */
+    /** @var array<string, string> Expected text in the database per field */
     private array $converted = [];
 
     /** @var array<int, string> Markdown source per thread entry ID */
@@ -37,8 +37,28 @@ final class MarkdownPostProcessor
     /** @var bool Whether pre-processing was applied */
     private bool $processed = false;
 
-    /** @var string[] POST fields that may contain Markdown */
-    private const MARKDOWN_FIELDS = ['response', 'note', 'message'];
+    /** @var array<string, string> Name in the request per field that may contain Markdown */
+    private array $fieldNames = ['response' => 'response', 'note' => 'note', 'message' => 'message'];
+
+    /** @var callable(): ?string */
+    private $getMessageFieldName;
+
+    /** @var callable(): bool */
+    private $isRichTextEnabled;
+
+    /**
+     * @param callable(): ?string|null $getMessageFieldName Name of the message field in web forms
+     * @param callable(): bool|null $isRichTextEnabled Whether osTicket expects HTML
+     */
+    public function __construct(?callable $getMessageFieldName = null, ?callable $isRichTextEnabled = null)
+    {
+        $this->getMessageFieldName = $getMessageFieldName ?? static function (): ?string {
+            return null;
+        };
+        $this->isRichTextEnabled = $isRichTextEnabled ?? static function (): bool {
+            return true;
+        };
+    }
 
     /**
      * Pre-process POST data: save originals, convert to HTML, register shutdown.
@@ -55,8 +75,15 @@ final class MarkdownPostProcessor
             return;
         }
 
+        if (SubmittedFormats::haveOtherFields()) {
+            $name = ($this->getMessageFieldName)();
+            if ($name !== null && SubmittedFormats::useForMessage($name)) {
+                $this->fieldNames['message'] = $name;
+            }
+        }
+
         // A single format applies to all fields and changes with the first one
-        $fields = array_filter(self::MARKDOWN_FIELDS, static function (string $field): bool {
+        $fields = array_filter(array_keys($this->fieldNames), static function (string $field): bool {
             return SubmittedFormats::ofField($field) === 'markdown';
         });
 
@@ -83,20 +110,29 @@ final class MarkdownPostProcessor
      */
     private function convertField(string $field): bool
     {
-        if (empty($_POST[$field]) || !is_string($_POST[$field])) {
+        $name = $this->fieldNames[$field];
+        if (empty($_POST[$name]) || !is_string($_POST[$name])) {
             return false;
         }
 
-        $this->originals[$field] = $_POST[$field];
+        $markdown = $_POST[$name];
+        $this->originals[$field] = $markdown;
 
-        $html = (new \MarkdownThreadEntryBody($_POST[$field], []))->display();
+        // osTicket would show the tags in this case
+        if (!($this->isRichTextEnabled)()) {
+            $this->converted[$field] = $markdown;
+            SubmittedFormats::set($field, 'text');
+            return true;
+        }
+
+        $html = (new \MarkdownThreadEntryBody($markdown, []))->display();
         if ($html === '') {
             return false;
         }
 
-        $_POST[$field] = $html;
+        $_POST[$name] = $html;
         $this->converted[$field] = \Format::sanitize($html); // as saved by osTicket
-        SubmittedFormats::setHtml($field);
+        SubmittedFormats::set($field, 'html');
 
         return true;
     }

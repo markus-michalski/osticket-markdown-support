@@ -271,4 +271,72 @@ final class MarkdownPostProcessorTest extends TestCase
 
         self::assertSame('**b**', $_POST['note']);
     }
+
+    /**
+     * osTicket names the message field in web forms with a hash
+     */
+    public function testMessageFieldWithHashedNameIsConverted(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['format' => ['12345678901234' => 'markdown'], '12345678901234' => "# T\n\n- a\n- b"];
+
+        $processor = $this->createProcessor('12345678901234');
+        $processor->preProcess();
+
+        self::assertStringContainsString('<li>a</li>', $_POST['12345678901234']);
+        self::assertSame(['message' => 'html'], $_POST['format']);
+        self::assertSame("# T\n\n- a\n- b", $processor->getOriginal('message'));
+    }
+
+    public function testOtherFieldWithHashedNameIsNotConverted(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = $post = ['format' => ['abc' => 'markdown'], 'abc' => '**a**'];
+
+        $this->createProcessor('def')->preProcess();
+        self::assertSame($post, $_POST);
+
+        $this->createProcessor(null)->preProcess();
+        self::assertSame($post, $_POST);
+    }
+
+    public function testFieldNameIsOnlyLookedUpWhenNeeded(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $lookups = 0;
+        $processor = new MarkdownPostProcessor(static function () use (&$lookups): ?string {
+            $lookups++;
+            return null;
+        });
+
+        foreach ([[], ['format' => 'markdown'], ['format' => ['note' => 'markdown']]] as $_POST) {
+            $processor->preProcess();
+        }
+
+        self::assertSame(0, $lookups);
+    }
+
+    /**
+     * Without rich text, osTicket stores and mails the submitted text as it is
+     */
+    public function testMarkdownIsNotReplacedWhenRichTextIsDisabled(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['format' => ['response' => 'markdown'], 'response' => '**a** <b>'];
+        $processor = new MarkdownPostProcessor(null, static function (): bool {
+            return false;
+        });
+
+        $processor->preProcess();
+
+        self::assertSame(['format' => ['response' => 'text'], 'response' => '**a** <b>'], $_POST);
+        self::assertSame('**a** <b>', $processor->getOriginal('response'));
+    }
+
+    private function createProcessor(?string $messageField): MarkdownPostProcessor
+    {
+        return new MarkdownPostProcessor(static function () use ($messageField): ?string {
+            return $messageField;
+        });
+    }
 }

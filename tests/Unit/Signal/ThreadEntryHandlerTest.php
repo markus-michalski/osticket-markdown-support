@@ -151,6 +151,39 @@ final class ThreadEntryHandlerTest extends TestCase
         self::assertSame('**Hello** %{ticket.name}', FakeDatabase::$updates[7]['body'] ?? null);
     }
 
+    public function testMessageOfWebFormKeepsItsMarkdown(): void
+    {
+        $markdown = "# T\n\n- a\n- b\n\n> q";
+        $_POST = ['format' => ['a1b2' => 'markdown'], 'a1b2' => $markdown];
+        $processor = new MarkdownPostProcessor(static function (): string {
+            return 'a1b2';
+        });
+        $processor->preProcess();
+
+        $this->process([
+            new FakeThreadEntry(1, 'M', $_POST['a1b2']),
+            new FakeThreadEntry(2, 'N', '<p>assigned</p>'),
+        ], $processor);
+
+        self::assertSame([1 => ['body' => $markdown, 'format' => 'markdown']], FakeDatabase::$updates);
+    }
+
+    public function testMarkdownIsStoredWhenRichTextIsDisabled(): void
+    {
+        $markdown = "# T\n\n**a** & <b>";
+        $_POST = ['format' => ['response' => 'markdown'], 'response' => $markdown];
+        $processor = new MarkdownPostProcessor(null, static function (): bool {
+            return false;
+        });
+        $processor->preProcess();
+
+        $this->process([
+            new FakeThreadEntry(1, 'R', htmlspecialchars($_POST['response']), 'text'),
+        ], $processor);
+
+        self::assertSame([1 => ['body' => $markdown, 'format' => 'markdown']], FakeDatabase::$updates);
+    }
+
     public function testMixedFormatsOfOneFormAreStoredPerEntry(): void
     {
         $_POST = [

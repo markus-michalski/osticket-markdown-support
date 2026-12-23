@@ -40,7 +40,7 @@ final class AssetInjector
         $requestUri = $_SERVER['REQUEST_URI'] ?? '';
 
         // Pages that need the editor
-        return in_array($script, ['tickets.php', 'ticket.php'], true)
+        return in_array($script, ['tickets.php', 'ticket.php', 'open.php'], true)
             || ($script === 'ajax.php' && strpos($requestUri, 'ticket') !== false);
     }
 
@@ -152,6 +152,8 @@ final class AssetInjector
             'allowFormatSwitch' => $allowFormatSwitch,
             'showToolbar' => $showToolbar,
             'previewApiUrl' => $previewApiUrl,
+            // Other rich text fields of clients are saved as HTML
+            'compactEditors' => self::isAgentPage(),
         ];
 
         return '<script>' . "\n"
@@ -177,11 +179,22 @@ final class AssetInjector
 
     /**
      * Get the preview URL below osTicket's ajax.php for agents or clients
+     *
+     * @return string Empty without a login, which the preview requires
      */
     private function getPreviewApiUrl(): string
     {
+        if (!self::isAgentPage() && empty($GLOBALS['thisclient'])) {
+            return '';
+        }
+
         return (defined('ROOT_PATH') ? ROOT_PATH : '/')
-            . (defined('OSTSCPINC') ? 'scp/' : '')
+            . (self::isAgentPage() ? 'scp/' : '')
             . 'ajax.php/' . PreviewController::ROUTE;
+    }
+
+    private static function isAgentPage(): bool
+    {
+        return defined('OSTSCPINC');
     }
 }

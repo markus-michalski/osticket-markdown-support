@@ -7,7 +7,7 @@
 import { $ } from './globals.js';
 import { debugLog } from './utils.js';
 import { createToolbar } from './toolbar.js';
-import { createPreview, setupLivePreview, renderPreview, renderForHtmlEditor, togglePreview } from './preview.js';
+import { createPreview, removePreview, setupLivePreview, renderPreview, renderForHtmlEditor, togglePreview } from './preview.js';
 import { createFormatSwitcherStandalone, createFormatSwitcher, ensureFormatField } from './format-switcher.js';
 import {
     configLoaded, destroyRedactor, isConfigPending, redactorSynced,
@@ -41,14 +41,17 @@ export class MarkdownEditor {
             ],
             shortcuts: true,
             autoInit: true,
-            compact: false
+            compact: false,
+            // Format and text of an earlier editor for the same field
+            restore: null
         }, options);
 
         this.container = null;
         this.toolbar = null;
         this.previewPane = null;
         this.debounceTimer = null;
-        this.currentFormat = globalConfig.defaultFormat || 'markdown';
+        this.currentFormat = this.options.restore?.format || globalConfig.defaultFormat || 'markdown';
+        this.hasPreview = !this.options.compact && Boolean(globalConfig.previewApiUrl);
         this.containsHtml = this.currentFormat === 'html';
         this.formatSwitches = 0;
         this.requestedFormat = this.currentFormat;
@@ -73,6 +76,10 @@ export class MarkdownEditor {
             // osTicket fills rich text fields with HTML, for example from drafts
             this.containsHtml = this.textarea.hasClass('richtext') && this.textarea.val().trim() !== '';
             this.destroyRedactor();
+            if (this.options.restore) {
+                this.textarea.val(this.options.restore.text);
+                this.containsHtml = false;
+            }
             if (this.containsHtml && isConfigPending()) {
                 this.convertContentWhenConfigLoaded();
             } else {
@@ -94,7 +101,7 @@ export class MarkdownEditor {
             this.createToolbar();
         }
 
-        if (this.currentFormat === 'markdown' && !this.options.compact) {
+        if (this.currentFormat === 'markdown' && this.hasPreview) {
             this.createPreview();
             this.setupLivePreview();
         }
@@ -148,6 +155,7 @@ export class MarkdownEditor {
 
     // Preview
     createPreview() { createPreview(this); }
+    removePreview() { removePreview(this); }
     setupLivePreview() { setupLivePreview(this); }
     renderPreview() { renderPreview(this); }
     togglePreview() { togglePreview(this); }
@@ -268,9 +276,7 @@ export class MarkdownEditor {
         if (newFormat === 'html') {
             debugLog('Switching to HTML format', 'DEBUG');
 
-            this.textarea.closest('td').find('.markdown-preview-container').remove();
-            this.previewPane = null;
-            debugLog('Removed all preview containers', 'DEBUG');
+            this.removePreview();
 
             if (this.toolbar) {
                 this.toolbar.remove();
@@ -317,7 +323,7 @@ export class MarkdownEditor {
                 debugLog('Created Markdown toolbar', 'DEBUG');
             }
 
-            if (!this.previewPane && !this.options.compact) {
+            if (!this.previewPane && this.hasPreview) {
                 this.createPreview();
                 this.setupLivePreview();
                 debugLog('Created Markdown preview', 'DEBUG');
@@ -349,7 +355,7 @@ export class MarkdownEditor {
             this.redactorObserver = null;
         }
         if (this.toolbar) this.toolbar.remove();
-        if (this.previewPane) this.previewPane.parent().remove();
+        this.removePreview();
         this.textarea.unwrap();
         this.textarea.unwrap();
         this.textarea.removeClass('markdown-textarea markdown-active');

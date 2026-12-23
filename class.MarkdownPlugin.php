@@ -38,6 +38,7 @@ if (is_file(__DIR__ . '/vendor/autoload.php')) {
 
 use MarkdownSupport\Config\ConfigCache;
 use MarkdownSupport\Core\CorePatcher;
+use MarkdownSupport\Core\WebForms;
 use MarkdownSupport\Asset\AssetInjector;
 use MarkdownSupport\Asset\LegacyFiles;
 use MarkdownSupport\Signal\ThreadEntryHandler;
@@ -169,7 +170,10 @@ class MarkdownPlugin extends Plugin
 
         $this->corePatcher = new CorePatcher($this->getIncludeDir());
         $this->assetInjector = new AssetInjector($pluginUrl, ConfigCache::getInstance());
-        $this->postProcessor = new MarkdownPostProcessor();
+        $this->postProcessor = new MarkdownPostProcessor(
+            [WebForms::class, 'getMessageFieldName'],
+            [WebForms::class, 'isRichTextEnabled']
+        );
         $this->threadEntryHandler = new ThreadEntryHandler(
             ConfigCache::getInstance(),
             $this->createMarkdownDetector(),

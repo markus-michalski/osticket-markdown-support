@@ -27,7 +27,7 @@ export function createToolbar(editor) {
         }
     });
 
-    if (!editor.options.compact) {
+    if (editor.hasPreview) {
         const previewToggle = createPreviewToggle(editor);
         editor.toolbar.append(previewToggle);
     }

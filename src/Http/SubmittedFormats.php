@@ -53,14 +53,40 @@ final class SubmittedFormats
     }
 
     /**
-     * Note that a field contains HTML now
+     * Whether there is a format for a field whose name does not tell its entry type
      */
-    public static function setHtml(string $field): void
+    public static function haveOtherFields(): bool
+    {
+        return self::arePerField() && array_diff(array_keys($_POST['format']), self::FIELD_BY_TYPE) !== [];
+    }
+
+    /**
+     * Use the format of a field for the messages of the request
+     *
+     * @return bool False if there is no format for this field
+     */
+    public static function useForMessage(string $field): bool
+    {
+        if (!isset($_POST['format'][$field])) {
+            return false;
+        }
+
+        $format = $_POST['format'][$field];
+        unset($_POST['format'][$field]);
+        $_POST['format'][self::FIELD_BY_TYPE['M']] = $format;
+
+        return true;
+    }
+
+    /**
+     * Change the format of a field to the one that osTicket now has to use
+     */
+    public static function set(string $field, string $format): void
     {
         if (self::arePerField()) {
-            $_POST['format'][$field] = 'html';
+            $_POST['format'][$field] = $format;
         } else {
-            $_POST['format'] = 'html';
+            $_POST['format'] = $format;
         }
     }
 

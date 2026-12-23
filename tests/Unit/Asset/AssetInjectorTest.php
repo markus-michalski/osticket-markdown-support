@@ -173,4 +173,64 @@ final class AssetInjectorTest extends TestCase
         // No version parameter when version is empty
         $this->assertStringNotContainsString('?v=', $html);
     }
+
+    /**
+     * @test
+     * @dataProvider editorPageProvider
+     */
+    public function it_is_active_on_pages_with_ticket_editors(string $script, bool $expected): void
+    {
+        $original = $_SERVER;
+        $_SERVER['SCRIPT_NAME'] = $script;
+        $injector = new AssetInjector('/plugins/markdown-support', $this->configCache);
+
+        $this->assertSame($expected, $injector->isEditorPage());
+        $_SERVER = $original;
+    }
+
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public function editorPageProvider(): array
+    {
+        return [
+            'agent or client tickets' => ['/scp/tickets.php', true],
+            'new ticket by a client' => ['/open.php', true],
+            'client profile' => ['/profile.php', false],
+        ];
+    }
+
+    /** @test */
+    public function clients_get_the_editor_for_the_message_only(): void
+    {
+        $injector = new AssetInjector('/plugins/markdown-support', $this->configCache);
+
+        $this->assertStringContainsString('"compactEditors":false', $injector->getAssetsHtml());
+    }
+
+    /**
+     * @test
+     * @runInSeparateProcess
+     */
+    public function agents_get_compact_editors_and_the_preview(): void
+    {
+        define('OSTSCPINC', true);
+        $html = (new AssetInjector('/plugins/markdown-support', $this->configCache))->getAssetsHtml();
+
+        $this->assertStringContainsString('"compactEditors":true', $html);
+        $this->assertStringContainsString('"previewApiUrl":"/scp/ajax.php/markdown/preview"', $html);
+    }
+
+    /** @test */
+    public function the_preview_is_only_offered_to_signed_in_clients(): void
+    {
+        $injector = new AssetInjector('/plugins/markdown-support', $this->configCache);
+        $this->assertStringContainsString('"previewApiUrl":""', $injector->getAssetsHtml());
+
+        $GLOBALS['thisclient'] = new \stdClass();
+        $html = $injector->getAssetsHtml();
+        unset($GLOBALS['thisclient']);
+
+        $this->assertStringContainsString('"previewApiUrl":"/ajax.php/markdown/preview"', $html);
+    }
 }
