@@ -253,6 +253,44 @@ if (!class_exists('ThreadEntryBody', false)) {
 }
 
 /**
+ * Mock TextThreadEntryBody: escapes its source in every output, like osTicket 1.18
+ */
+class TextThreadEntryBody extends ThreadEntryBody {
+    public function __construct($body, $options=array()) {
+        parent::__construct($body, 'text', $options);
+    }
+
+    public function getClean() {
+        return self::escape(trim($this->body));
+    }
+
+    public function toHtml() {
+        return $this->display('html');
+    }
+
+    public function display($output=false) {
+        $escaped = self::escape($this->body);
+        switch ($output) {
+        case 'html':
+        case 'email':
+            return '<div style="white-space:pre-wrap">' . $escaped . '</div>';
+        case 'pdf':
+            return nl2br($escaped);
+        default:
+            return '<pre>' . $escaped . '</pre>';
+        }
+    }
+
+    private static function escape($text) {
+        return htmlspecialchars($text, ENT_COMPAT | ENT_HTML401, 'UTF-8', false);
+    }
+}
+
+if (!class_exists('TextThreadEntryBody', false)) {
+    class_alias(TextThreadEntryBody::class, 'TextThreadEntryBody');
+}
+
+/**
  * Mock Format utility class (osTicket's HTML sanitization)
  */
 class Format {

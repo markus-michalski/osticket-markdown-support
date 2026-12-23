@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nothing yet
 
 ### Fixed
-- Nothing yet
+- An installation from Git without `composer install` no longer stops osTicket with a fatal error; the plugin logs the reason and stays inactive, and existing Markdown entries show their source
 
 ### Security
 - Nothing yet

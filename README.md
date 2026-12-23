@@ -49,7 +49,11 @@ Perfect for support teams who prefer Markdown's simplicity over HTML WYSIWYG edi
 ```bash
 cd /path/to/osticket/include/plugins
 git clone https://github.com/markus-michalski/osticket-markdown-support.git markdown-support
+cd markdown-support
+composer install --no-dev
 ```
+
+The repository does not contain the `vendor/` folder, so the plugin stays inactive without `composer install` (the release ZIP already contains it). Run the command again after an update with `git pull` if the dependencies have changed.
 
 ### Step 2: Enable Plugin in osTicket
 
