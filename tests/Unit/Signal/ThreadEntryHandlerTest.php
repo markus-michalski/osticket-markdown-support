@@ -330,11 +330,29 @@ final class ThreadEntryHandlerTest extends TestCase
                 ['format' => ['1234567890abcd' => 'html'], '1234567890abcd' => $markdown, 'message' => $markdown],
                 [],
             ],
+            'no format in the request' => [
+                ['response' => $markdown, 'note' => '<p>plain <b>note</b></p>'],
+                [1 => ['format' => 'markdown']],
+            ],
+            'edited entry without a format' => [
+                ['body' => $markdown],
+                [1 => ['format' => 'markdown'], 2 => ['format' => 'markdown'], 3 => ['format' => 'markdown']],
+            ],
             'no Markdown in the field without a format' => [
                 ['format' => ['note' => 'html'], 'response' => 'a', 'note' => $markdown],
                 [],
             ],
         ];
+    }
+
+    public function testMarkdownIsNotDetectedWhenAutoConvertIsOff(): void
+    {
+        ConfigCache::getInstance()->set('auto_convert_to_markdown', false);
+        $_POST = ['response' => "## Title\n\n**a** and **b**"];
+
+        $this->process([new FakeThreadEntry(1, 'R', 'reply')], null, new \MarkdownDetector());
+
+        self::assertSame([], FakeDatabase::$updates);
     }
 
     public function testHtmlEntryRewrittenInMarkdownKeepsItsStructure(): void

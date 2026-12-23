@@ -77,8 +77,10 @@ final class MarkdownPostProcessor
             return SubmittedFormats::ofField($field) === 'markdown';
         });
 
+        // Reads the configuration from the database, so only once and only if needed
+        $isRichText = $fields !== [] && ($this->isRichTextEnabled)();
         foreach ($fields as $field) {
-            if (!$this->convertField($field)) {
+            if (!$this->convertField($field, $isRichText)) {
                 SubmittedFormats::drop($field);
             }
         }
@@ -98,7 +100,7 @@ final class MarkdownPostProcessor
      *
      * @return bool False if there is nothing to convert
      */
-    private function convertField(string $field): bool
+    private function convertField(string $field, bool $isRichText): bool
     {
         if (empty($_POST[$field]) || !is_string($_POST[$field])) {
             return false;
@@ -108,7 +110,7 @@ final class MarkdownPostProcessor
         $this->originals[$field] = $markdown;
 
         // osTicket would show the tags in this case
-        if (!($this->isRichTextEnabled)()) {
+        if (!$isRichText) {
             $this->converted[$field] = $markdown;
             SubmittedFormats::set($field, 'text');
             return true;

@@ -435,26 +435,6 @@ class PluginBootstrapTest extends TestCase
     }
 
     /**
-     * Test 17: OnThreadEntryCreated respects auto_convert_to_markdown config
-     */
-    public function testOnThreadEntryCreatedRespectsAutoConvertConfig(): void
-    {
-        // Disable auto-conversion
-        $this->plugin->getConfig()->set('auto_convert_to_markdown', false);
-
-        $this->plugin->bootstrap();
-
-        $mockEntry = new \stdClass();
-        $mockEntry->body = 'Test content';
-
-        // Should not throw exception
-        Signal::send('threadentry.created', $mockEntry);
-
-        // If auto-convert is disabled, handler should return early
-        $this->assertTrue(true, 'Handler should not crash when auto-convert is disabled');
-    }
-
-    /**
      * Test 18: Bootstrap loads all dependencies
      */
     public function testBootstrapLoadsAllDependencies(): void

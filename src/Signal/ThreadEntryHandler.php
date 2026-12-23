@@ -265,16 +265,17 @@ final class ThreadEntryHandler
             return null;
         }
 
+        $field = SubmittedFormats::FIELD_BY_TYPE[$type] ?? '';
         if (!SubmittedFormats::arePerField()) {
-            $fields = ['response', 'note', 'message', 'body'];
+            $fields = [$field, 'body']; // Edited entries are in "body"
         } else {
             // The message of a web form has a hashed name, osTicket copies it to this one
-            $fields = $type === 'M' ? [] : [SubmittedFormats::FIELD_BY_TYPE[$type] ?? ''];
+            $fields = $type === 'M' ? [] : [$field];
         }
 
-        foreach ($fields as $field) {
-            if (isset($_POST[$field]) && is_string($_POST[$field]) && $_POST[$field] !== '') {
-                return $_POST[$field];
+        foreach ($fields as $name) {
+            if (isset($_POST[$name]) && is_string($_POST[$name]) && $_POST[$name] !== '') {
+                return $_POST[$name];
             }
         }
 

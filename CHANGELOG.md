@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - In the client portal, only the message field gets the Markdown editor; other rich text fields are saved as HTML and keep osTicket's editor
-- Markdown in rich text fields that are not part of a thread, such as custom ticket fields, is saved as formatted HTML, because osTicket has no Markdown format for them
+- Markdown in rich text fields that are not part of a thread, such as custom ticket fields, is saved as formatted HTML, because osTicket has no Markdown format for them. With rich text disabled in osTicket, these fields keep osTicket's editor
 - Embedded videos become links when switching from HTML to Markdown; so far they were removed
 - CI fails when the PHPUnit run is cut short, for example by `exit` in tested code
 - Markdown auto-detection needs a clearer signal, also in web forms: lists need at least two items of the same level (nested items and indented lines can be between them), a heading with a single `#` needs a blank line or the end of the text after it, and italic text, inline code, quotes or horizontal rules alone are no longer enough

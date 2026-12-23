@@ -225,6 +225,20 @@ final class AssetInjectorTest extends TestCase
         $this->assertStringContainsString('"previewApiUrl":"/scp/ajax.php/markdown/preview"', $html);
     }
 
+    /**
+     * @test
+     * @runInSeparateProcess
+     */
+    public function agents_get_no_compact_editors_without_rich_text(): void
+    {
+        define('OSTSCPINC', true);
+        $injector = new AssetInjector('/plugins/markdown-support', $this->configCache, null, static function (): bool {
+            return false;
+        });
+
+        $this->assertStringContainsString('"compactEditors":false', $injector->getAssetsHtml());
+    }
+
     /** @test */
     public function the_preview_is_only_offered_to_signed_in_clients(): void
     {

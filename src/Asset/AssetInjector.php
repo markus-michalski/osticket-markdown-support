@@ -26,12 +26,23 @@ final class AssetInjector
     /** @var callable(string): string */
     private $translate;
 
+    /** @var callable(): bool */
+    private $isRichTextEnabled;
+
     /**
      * @param callable(string): string|null $translate Called when the page is sent, because
      *     osTicket does not know the language of the user before
+     * @param callable(): bool|null $isRichTextEnabled Whether osTicket expects HTML
      */
-    public function __construct(string $pluginUrl, ConfigCache $configCache, ?callable $translate = null)
-    {
+    public function __construct(
+        string $pluginUrl,
+        ConfigCache $configCache,
+        ?callable $translate = null,
+        ?callable $isRichTextEnabled = null
+    ) {
+        $this->isRichTextEnabled = $isRichTextEnabled ?? static function (): bool {
+            return true;
+        };
         $this->translate = $translate ?? static function (string $text): string {
             return $text;
         };
@@ -162,8 +173,9 @@ final class AssetInjector
             'allowFormatSwitch' => $allowFormatSwitch,
             'showToolbar' => $showToolbar,
             'previewApiUrl' => $previewApiUrl,
-            // Other rich text fields of clients are saved as HTML
-            'compactEditors' => self::isAgentPage(),
+            // Other rich text fields of clients are saved as HTML. Without rich text, only
+            // custom fields with their own HTML option are left, and they need HTML
+            'compactEditors' => self::isAgentPage() && ($this->isRichTextEnabled)(),
             'texts' => array_combine(EditorTexts::ALL, array_map($this->translate, EditorTexts::ALL)),
         ];
 

@@ -324,4 +324,25 @@ final class MarkdownPostProcessorTest extends TestCase
         self::assertSame(['format' => ['response' => 'text'], 'response' => '**a** <b>'], $_POST);
         self::assertSame('**a** <b>', $processor->getOriginal('response'));
     }
+
+    /**
+     * @testWith [["markdown", "markdown", "markdown"], 1]
+     *           [["html", "html", "html"], 0]
+     *
+     * @param string[] $formats
+     */
+    public function testRichTextSettingIsReadOncePerRequest(array $formats, int $expected): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $fields = ['response', 'note', 'comments'];
+        $_POST = array_fill_keys($fields, '**a**') + ['format' => array_combine($fields, $formats)];
+        $calls = 0;
+
+        (new MarkdownPostProcessor(static function () use (&$calls): bool {
+            $calls++;
+            return true;
+        }))->preProcess();
+
+        self::assertSame($expected, $calls);
+    }
 }
