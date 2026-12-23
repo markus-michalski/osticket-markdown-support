@@ -40,9 +40,6 @@ final class MarkdownPostProcessor
     /** @var string[] POST fields that may contain Markdown */
     private const MARKDOWN_FIELDS = ['response', 'note', 'message'];
 
-    /** @var array<string, string> POST field per osTicket thread entry type */
-    private const FIELD_BY_TYPE = ['M' => 'message', 'R' => 'response', 'N' => 'note'];
-
     /**
      * Pre-process POST data: save originals, convert to HTML, register shutdown.
      *
@@ -54,43 +51,54 @@ final class MarkdownPostProcessor
             return;
         }
 
-        if (($this->getPostFormat()) !== 'markdown') {
-            return;
-        }
-
         if (!class_exists('MarkdownThreadEntryBody')) {
             return;
         }
 
-        $converted = false;
+        // A single format applies to all fields and changes with the first one
+        $fields = array_filter(self::MARKDOWN_FIELDS, static function (string $field): bool {
+            return SubmittedFormats::ofField($field) === 'markdown';
+        });
 
-        foreach (self::MARKDOWN_FIELDS as $field) {
-            if (empty($_POST[$field]) || !is_string($_POST[$field])) {
-                continue;
-            }
-
-            // Save original Markdown
-            $this->originals[$field] = $_POST[$field];
-
-            // Convert to HTML via MarkdownThreadEntryBody
-            $html = (new \MarkdownThreadEntryBody($_POST[$field], []))->display();
-            if ($html !== '') {
-                $_POST[$field] = $html;
-                $this->converted[$field] = \Format::sanitize($html); // as saved by osTicket
-                $converted = true;
+        foreach ($fields as $field) {
+            if (!$this->convertField($field)) {
+                SubmittedFormats::drop($field);
             }
         }
 
-        if (!$converted) {
+        if ($this->converted === []) {
             return;
         }
 
-        // Switch format so osTicket treats content as HTML
-        $_POST['format'] = 'html';
         $this->processed = true;
 
         // Register shutdown to restore Markdown after email is sent
         register_shutdown_function([$this, 'restoreMarkdownInDatabase']);
+    }
+
+    /**
+     * Replace the Markdown of a field with HTML, so that osTicket treats it as HTML
+     *
+     * @return bool False if there is nothing to convert
+     */
+    private function convertField(string $field): bool
+    {
+        if (empty($_POST[$field]) || !is_string($_POST[$field])) {
+            return false;
+        }
+
+        $this->originals[$field] = $_POST[$field];
+
+        $html = (new \MarkdownThreadEntryBody($_POST[$field], []))->display();
+        if ($html === '') {
+            return false;
+        }
+
+        $_POST[$field] = $html;
+        $this->converted[$field] = \Format::sanitize($html); // as saved by osTicket
+        SubmittedFormats::setHtml($field);
+
+        return true;
     }
 
     /**
@@ -102,7 +110,7 @@ final class MarkdownPostProcessor
      */
     public function recordEntry(int $entryId, string $type, string $savedBody): void
     {
-        $field = self::FIELD_BY_TYPE[$type] ?? null;
+        $field = SubmittedFormats::FIELD_BY_TYPE[$type] ?? null;
         if ($field === null || !isset($this->converted[$field])) {
             return;
         }
@@ -158,15 +166,5 @@ final class MarkdownPostProcessor
                 ));
             }
         }
-    }
-
-    /**
-     * Get the POST format value.
-     */
-    private function getPostFormat(): string
-    {
-        $format = $_POST['format'] ?? '';
-
-        return is_string($format) ? strtolower(trim($format)) : '';
     }
 }

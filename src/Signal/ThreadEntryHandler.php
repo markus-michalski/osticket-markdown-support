@@ -7,6 +7,7 @@ namespace MarkdownSupport\Signal;
 use MarkdownSupport\Config\ConfigCache;
 use MarkdownSupport\Format\TextFingerprint;
 use MarkdownSupport\Http\MarkdownPostProcessor;
+use MarkdownSupport\Http\SubmittedFormats;
 
 /**
  * ThreadEntryHandler - Handles thread entry creation signals
@@ -110,7 +111,7 @@ final class ThreadEntryHandler
         }
 
         // Detect and set format
-        $format = $this->detectFormat();
+        $format = $this->detectFormat($entry);
 
         if ($format !== null) {
             $this->updateEntryFormat($entry, $format);
@@ -234,13 +235,11 @@ final class ThreadEntryHandler
      *
      * @return string|null Format if detected, null otherwise
      */
-    private function detectFormat(): ?string
+    private function detectFormat(object $entry): ?string
     {
-        if (isset($_POST['format']) && $_POST['format'] !== '') {
-            return is_string($_POST['format']) ? $this->validateFormat($_POST['format']) : null;
-        }
+        $format = SubmittedFormats::ofEntryType($this->getEntryType($entry));
 
-        return null;
+        return $format === '' ? null : $this->validateFormat($format);
     }
 
     /**
@@ -254,11 +253,11 @@ final class ThreadEntryHandler
         }
 
         // Only if format was not explicitly set
-        if (isset($_POST['format']) && $_POST['format'] !== '') {
-            return false;
+        if (SubmittedFormats::arePerField()) {
+            return SubmittedFormats::ofEntryType($this->getEntryType($entry)) === '';
         }
 
-        return true;
+        return !isset($_POST['format']) || $_POST['format'] === '';
     }
 
     /**
@@ -270,7 +269,7 @@ final class ThreadEntryHandler
             return;
         }
 
-        $postBody = $this->getPostBody();
+        $postBody = $this->getPostBody($entry);
         if ($postBody === null) {
             return;
         }
@@ -283,9 +282,11 @@ final class ThreadEntryHandler
     /**
      * Get body content from POST data
      */
-    private function getPostBody(): ?string
+    private function getPostBody(object $entry): ?string
     {
-        $fields = ['response', 'note', 'message', 'body'];
+        $fields = SubmittedFormats::arePerField()
+            ? [SubmittedFormats::FIELD_BY_TYPE[$this->getEntryType($entry)] ?? '']
+            : ['response', 'note', 'message', 'body'];
 
         foreach ($fields as $field) {
             if (isset($_POST[$field]) && is_string($_POST[$field]) && $_POST[$field] !== '') {
@@ -372,6 +373,14 @@ final class ThreadEntryHandler
         }
 
         return null;
+    }
+
+    /**
+     * Get entry type: M (message), R (response) or N (note)
+     */
+    private function getEntryType(object $entry): string
+    {
+        return method_exists($entry, 'getType') ? (string) $entry->getType() : '';
     }
 
     /**

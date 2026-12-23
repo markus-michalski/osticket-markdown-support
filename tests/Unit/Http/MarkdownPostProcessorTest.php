@@ -224,4 +224,51 @@ final class MarkdownPostProcessorTest extends TestCase
 
         self::assertSame('**b**', $_POST['note']);
     }
+
+    public function testOnlyFieldsInMarkdownFormatAreConverted(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = [
+            'format' => ['response' => 'html', 'note' => 'markdown'],
+            'response' => '<p>**a**</p>',
+            'note' => '**b**',
+        ];
+
+        $this->processor->preProcess();
+
+        self::assertSame('<p>**a**</p>', $_POST['response']);
+        self::assertStringContainsString('<strong>b</strong>', $_POST['note']);
+        self::assertSame(['response' => 'html', 'note' => 'html'], $_POST['format']);
+        self::assertNull($this->processor->getOriginal('response'));
+    }
+
+    public function testFormatOfEmptyFieldIsDropped(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['format' => ['response' => 'markdown', 'note' => 'markdown'], 'response' => '**a**', 'note' => ''];
+
+        $this->processor->preProcess();
+
+        self::assertSame(['response' => 'html'], $_POST['format']);
+    }
+
+    public function testFormatsOfOtherFieldsAreKept(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['format' => ['body' => 'markdown'], 'body' => '**a**'];
+
+        $this->processor->preProcess();
+
+        self::assertSame(['format' => ['body' => 'markdown'], 'body' => '**a**'], $_POST);
+    }
+
+    public function testFieldFormatsThatAreNotTextAreIgnored(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['format' => ['note' => ['markdown']], 'note' => '**b**'];
+
+        $this->processor->preProcess();
+
+        self::assertSame('**b**', $_POST['note']);
+    }
 }

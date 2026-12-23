@@ -261,3 +261,30 @@ test('keyboard shortcuts do not change read-only content', () => {
     assert.equal(press(window, editor, 'b'), false);
     assert.equal(editor.textarea.val(), '');
 });
+
+test('editors in one form send their own format', async () => {
+    const { window, $ } = setupDom('<form><textarea name="response"></textarea><textarea name="note"></textarea></form>');
+    window.osTicketMarkdownConfig = { defaultFormat: 'markdown' };
+    $.fn.redact = () => {};
+    const [response] = $('textarea').get().map((textarea) => new MarkdownEditor(textarea));
+    response.switchFormat('html');
+    await waitFor(() => !response.busy);
+    assert.deepEqual(new window.URLSearchParams(new window.FormData($('form')[0])).toString(),
+        'response=&format%5Bresponse%5D=html&note=&format%5Bnote%5D=markdown');
+});
+
+test('an existing field called format is left alone', () => {
+    const { window, $ } = setupDom('<form><input name="format" value="A4"><textarea name="note"></textarea></form>');
+    window.osTicketMarkdownConfig = { defaultFormat: 'markdown' };
+    new MarkdownEditor($('textarea'));
+    assert.equal($('input[name="format"]').val(), 'A4');
+});
+
+test('an editor without a usable field name sends no format', () => {
+    for (const name of ['', 'a[b]']) {
+        const { window, $ } = setupDom(`<form><textarea name="${name}"></textarea></form>`);
+        window.osTicketMarkdownConfig = { defaultFormat: 'markdown' };
+        new MarkdownEditor($('textarea')).switchFormat('html');
+        assert.equal($('input').length, 0);
+    }
+});

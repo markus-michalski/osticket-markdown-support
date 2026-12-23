@@ -101,30 +101,19 @@ export function createFormatSwitcher(editor) {
 }
 
 /**
- * Ensure a hidden format field exists and is set to current format
+ * Add a hidden field with the format of this editor's content
  *
  * @param {object} editor - MarkdownEditor instance
  */
 export function ensureFormatField(editor) {
-    const textareaName = editor.textarea.attr('name');
-    let formatField = editor.textarea.closest('form').find('input[name="format"]');
+    const name = editor.textarea.attr('name');
+    // PHP cannot read a field name with brackets as an array key
+    if (!name || name.includes('[')) return;
 
-    if (formatField.length === 0) {
-        formatField = editor.textarea.closest('form').find(`input[name="format[${textareaName}]"]`);
+    if (!editor.formatField) {
+        editor.formatField = $('<input>', { type: 'hidden', name: `format[${name}]` });
+        editor.textarea.after(editor.formatField);
     }
-
-    if (formatField.length === 0) {
-        formatField = $('<input>', {
-            type: 'hidden',
-            name: 'format',
-            value: editor.currentFormat
-        });
-        editor.textarea.after(formatField);
-        debugLog(`Created format field with value "${editor.currentFormat}"`, 'DEBUG');
-    } else {
-        formatField.val(editor.currentFormat);
-        debugLog(`Updated existing format field to "${editor.currentFormat}"`, 'DEBUG');
-    }
-
-    editor.formatField = formatField;
+    editor.formatField.val(editor.currentFormat);
+    debugLog(`Set format of field ${name} to "${editor.currentFormat}"`, 'DEBUG');
 }
