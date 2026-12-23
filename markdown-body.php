@@ -147,17 +147,6 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
     }
 
     /**
-     * Get body as plain text (for editing)
-     *
-     * Returns raw Markdown source, not rendered HTML
-     *
-     * @return string Raw Markdown content
-     */
-    function getOriginal() {
-        return $this->body;
-    }
-
-    /**
      * Get type identifier
      *
      * @return string 'markdown'
@@ -173,20 +162,5 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
      */
     function isEmpty() {
         return empty(trim((string)$this->body));
-    }
-}
-
-/**
- * Factory method extension for ThreadEntryBody::fromFormattedText()
- *
- * This would be registered via a hook/filter if osTicket supported it.
- * For now, we rely on direct instantiation via 'new MarkdownThreadEntryBody()'
- */
-if (!function_exists('markdown_thread_entry_factory')) {
-    function markdown_thread_entry_factory($text, $format, $options) {
-        if ($format === 'markdown') {
-            return new MarkdownThreadEntryBody($text, $options);
-        }
-        return null; // Let osTicket handle other formats
     }
 }

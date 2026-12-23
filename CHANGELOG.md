@@ -35,7 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nothing yet
 
 ### Removed
-- Nothing yet
+- Code without a use, such as the class `TicketFormatHandler` and the interfaces in `src/Format/`; nothing changes for users
 
 ### Fixed
 - A Markdown field is no longer removed together with its text when an HTML editor starts around it, also after switching from HTML to Markdown

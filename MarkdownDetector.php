@@ -87,17 +87,6 @@ class MarkdownDetector
     ];
 
     /**
-     * False positive patterns to exclude
-     * These are patterns that LOOK like Markdown but aren't
-     */
-    private $falsePositivePatterns = [
-        // Email addresses (contain @ which can be confused with lists)
-        '/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/',
-        // Math expressions (5*3 should not trigger italic detection)
-        // Handled by pattern design instead
-    ];
-
-    /**
      * Check if text contains Markdown syntax
      *
      * @param string $text Text to analyze
@@ -128,11 +117,6 @@ class MarkdownDetector
             return 0;
         }
 
-        // Check for false positives first
-        if ($this->hasFalsePositives($text)) {
-            // Don't return 0 immediately, but reduce confidence later
-        }
-
         $totalWeight = 0;
         $maxPossibleWeight = 100;
 
@@ -149,31 +133,6 @@ class MarkdownDetector
         $confidence = min(100, ($totalWeight / $maxPossibleWeight) * 100);
 
         return (int) $confidence;
-    }
-
-    /**
-     * Get detailed analysis of Markdown features found
-     *
-     * @param string $text Text to analyze
-     * @return array Array of features found with counts
-     */
-    public function analyzeFeatures($text)
-    {
-        $features = [];
-
-        foreach ($this->patterns as $name => $config) {
-            $matches = $this->findMatches($name, $config['pattern'], $text);
-
-            if (count($matches) > 0) {
-                $features[$name] = [
-                    'count' => count($matches),
-                    'weight' => $config['weight'],
-                    'matches' => $matches
-                ];
-            }
-        }
-
-        return $features;
     }
 
     /**
@@ -197,22 +156,5 @@ class MarkdownDetector
         }
 
         return $matches[0];
-    }
-
-    /**
-     * Check if text contains false positive patterns
-     *
-     * @param string $text Text to check
-     * @return bool True if false positives detected
-     */
-    private function hasFalsePositives($text)
-    {
-        foreach ($this->falsePositivePatterns as $pattern) {
-            if (preg_match($pattern, $text)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

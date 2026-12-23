@@ -120,7 +120,7 @@ function getCurrentEditor(editor) {
  *
  * @param {object} editor - MarkdownEditor instance
  */
-export function teardownImageUploadHandlers(editor) {
+function teardownImageUploadHandlers(editor) {
     editor.textarea.off('paste.markdownImageUpload');
     if (editor.container) {
         editor.container.off('dragover.markdownImageUpload dragleave.markdownImageUpload drop.markdownImageUpload');
@@ -292,7 +292,7 @@ function hideUploadProgress(editor, uploadId) {
 /**
  * Show upload error notification
  */
-export function showUploadError(editor, message) {
+function showUploadError(editor, message) {
     if (!editor.container) return;
     const $error = $('<div>', {
         class: 'markdown-upload-error',

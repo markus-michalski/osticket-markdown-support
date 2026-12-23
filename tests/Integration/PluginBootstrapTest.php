@@ -342,14 +342,11 @@ class PluginBootstrapTest extends TestCase
         );
     }
 
-    public function testTicketFormHandlerUsesTheSameThreshold(): void
+    public function testAutoDetectionThresholdIsCached(): void
     {
-        $handler = new \TicketFormatHandler(['auto_detect_markdown' => true]);
-
         $this->plugin->bootstrap();
 
         $this->assertSame(10, ConfigCache::getInstance()->get('auto_detect_threshold'));
-        $this->assertSame('html', $handler->determineFormat(['message' => 'an *italic* word']));
     }
 
     public function testFilesOfEarlierVersionsAreRemoved(): void
@@ -603,21 +600,7 @@ class PluginBootstrapTest extends TestCase
 
         $cache = ConfigCache::getInstance();
 
-        $this->assertTrue($cache->isPopulated());
         $this->assertNotNull($cache->get('default_format'));
-    }
-
-    /**
-     * Test 25: Legacy getCachedConfig returns cached config
-     */
-    public function testLegacyGetCachedConfigReturnsCache(): void
-    {
-        $this->plugin->bootstrap();
-
-        $config = MarkdownPlugin::getCachedConfig();
-
-        $this->assertIsArray($config);
-        $this->assertArrayHasKey('default_format', $config);
     }
 
     private static function installedPluginFile(): string

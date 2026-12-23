@@ -283,10 +283,6 @@ class ThreadEntryBody {
         return $this->body;
     }
 
-    public function getOriginal() {
-        return $this->body;
-    }
-
     public function isEmpty() {
         return empty(trim($this->body));
     }

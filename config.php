@@ -39,7 +39,7 @@ class MarkdownConfig extends PluginConfig {
      * @return array Configuration fields
      */
     function getOptions() {
-        list($__, $_N) = self::translate();
+        list($__) = self::translate();
 
         return self::getDependencyNotice($__) + array(
             // Main enable/disable toggle

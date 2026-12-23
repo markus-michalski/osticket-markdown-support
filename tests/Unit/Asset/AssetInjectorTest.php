@@ -166,7 +166,7 @@ final class AssetInjectorTest extends TestCase
     /** @test */
     public function it_uses_default_values_when_config_missing(): void
     {
-        $this->configCache->clear();
+        $this->configCache->populate([]);
         $injector = new AssetInjector('/plugins/markdown-support', $this->configCache);
 
         $html = $injector->getAssetsHtml();

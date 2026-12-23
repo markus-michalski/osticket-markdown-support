@@ -8,12 +8,12 @@ import { $ } from './globals.js';
 import { debugLog } from './utils.js';
 import { createToolbar } from './toolbar.js';
 import { createPreview, removePreview, setupLivePreview, renderPreview, renderForHtmlEditor, togglePreview } from './preview.js';
-import { createFormatSwitcherStandalone, createFormatSwitcher, ensureFormatField } from './format-switcher.js';
+import { createFormatSwitcherStandalone, ensureFormatField } from './format-switcher.js';
 import {
     configLoaded, destroyRedactor, isConfigPending, redactorSynced,
     restoreRedactor, setRedactorEditable, setupRedactorProtection
 } from './redactor-bridge.js';
-import { setupImageUpload, takeOverUploads, teardownImageUploadHandlers, triggerImageFileDialog, showUploadError } from './image-upload.js';
+import { setupImageUpload, takeOverUploads, triggerImageFileDialog } from './image-upload.js';
 import { setupCannedResponseHandler, htmlToMarkdown } from './canned-response.js';
 import {
     wrapSelection, insertHeading, insertLink, insertCodeBlock,
@@ -171,7 +171,6 @@ export class MarkdownEditor {
 
     // Format switcher
     createFormatSwitcherStandalone() { createFormatSwitcherStandalone(this); }
-    createFormatSwitcher() { return createFormatSwitcher(this); }
     ensureFormatField() { ensureFormatField(this); }
 
     // Text actions
@@ -186,9 +185,7 @@ export class MarkdownEditor {
 
     // Image upload
     setupImageUpload() { setupImageUpload(this); }
-    _teardownImageUploadHandlers() { teardownImageUploadHandlers(this); }
     _triggerImageFileDialog() { triggerImageFileDialog(this); }
-    _showUploadError(msg) { showUploadError(this, msg); }
 
     // Canned response
     setupCannedResponseHandler() { setupCannedResponseHandler(this); }

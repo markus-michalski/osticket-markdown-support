@@ -39,7 +39,6 @@ final class ConfigCacheTest extends TestCase
             'key3' => 42,
         ]);
 
-        $this->assertTrue($cache->isPopulated());
         $this->assertSame('value1', $cache->get('key1'));
         $this->assertTrue($cache->get('key2'));
         $this->assertSame(42, $cache->get('key3'));
@@ -74,41 +73,6 @@ final class ConfigCacheTest extends TestCase
         $cache->set('key', 'updated');
 
         $this->assertSame('updated', $cache->get('key'));
-    }
-
-    /** @test */
-    public function it_returns_all_config_values(): void
-    {
-        $cache = ConfigCache::getInstance();
-        $config = [
-            'a' => 1,
-            'b' => 2,
-            'c' => 3,
-        ];
-        $cache->populate($config);
-
-        $this->assertSame($config, $cache->all());
-    }
-
-    /** @test */
-    public function it_clears_all_values(): void
-    {
-        $cache = ConfigCache::getInstance();
-        $cache->populate(['key' => 'value']);
-
-        $cache->clear();
-
-        $this->assertFalse($cache->isPopulated());
-        $this->assertNull($cache->get('key'));
-        $this->assertEmpty($cache->all());
-    }
-
-    /** @test */
-    public function it_is_not_populated_initially(): void
-    {
-        $cache = ConfigCache::getInstance();
-
-        $this->assertFalse($cache->isPopulated());
     }
 
     /** @test */

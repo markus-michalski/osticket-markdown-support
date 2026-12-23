@@ -111,12 +111,6 @@
 }
 
 /* Format Switcher */
-.format-switcher {
-    margin-left: auto;
-    display: flex;
-    align-items: center;
-}
-
 .format-switcher-select {
     padding: 4px 8px;
     border: 1px solid #ccc;
@@ -631,19 +625,6 @@
     }
 }
 
-/* Screen Reader Only */
-.sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border-width: 0;
-}
-
 /* ============================================
    Print Styles
    ============================================ */
@@ -685,12 +666,6 @@
    osTicket Integration Overrides
    ============================================ */
 
-/* osTicket nutzt oft .form-control, überschreibe falls nötig */
-.markdown-editor-container .markdown-textarea.form-control {
-    border-radius: 0;
-    border: none;
-}
-
 /* osTicket's wysiwyg-editor kann interferieren */
 .markdown-editor-container .redactor-box {
     display: none !important;
@@ -701,52 +676,6 @@
 .markdown-editor-container select,
 .markdown-editor-container button {
     box-sizing: border-box;
-}
-
-/* ============================================
-   Utility Classes
-   ============================================ */
-
-.markdown-editor-fullscreen {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 9999;
-    margin: 0;
-    border-radius: 0;
-}
-
-.markdown-editor-fullscreen .markdown-textarea,
-.markdown-editor-fullscreen .markdown-preview {
-    min-height: calc(100vh - 100px);
-}
-
-/* Loading State */
-.markdown-preview.loading {
-    position: relative;
-    opacity: 0.5;
-}
-
-.markdown-preview.loading::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 24px;
-    height: 24px;
-    margin: -12px 0 0 -12px;
-    border: 3px solid #007bff;
-    border-radius: 50%;
-    border-top-color: transparent;
-    animation: spinner 0.6s linear infinite;
-}
-
-@keyframes spinner {
-    to {
-        transform: rotate(360deg);
-    }
 }
 
 /* ============================================

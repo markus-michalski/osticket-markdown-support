@@ -371,7 +371,6 @@ class MarkdownDetectorTest extends TestCase
 
         try {
             $score = $this->detector->getConfidenceScore($text);
-            $features = $this->detector->analyzeFeatures($text);
             $messages = file_get_contents($log);
         } finally {
             ini_set('pcre.backtrack_limit', (string) $originalLimit);
@@ -380,7 +379,6 @@ class MarkdownDetectorTest extends TestCase
         }
 
         $this->assertSame(10, $score);
-        $this->assertSame(['bold'], array_keys($features));
         $this->assertStringContainsString('[Markdown-Support] Markdown pattern "broken" failed', $messages);
         $this->assertStringNotContainsString('aaa', $messages);
     }

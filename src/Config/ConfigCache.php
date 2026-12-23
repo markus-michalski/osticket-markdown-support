@@ -26,8 +26,6 @@ final class ConfigCache
     /** @var array<string, mixed> */
     private array $config = [];
 
-    private bool $populated = false;
-
     /**
      * Private constructor to prevent direct instantiation
      */
@@ -64,7 +62,6 @@ final class ConfigCache
     public function populate(array $config): void
     {
         $this->config = $config;
-        $this->populated = true;
     }
 
     /**
@@ -88,35 +85,6 @@ final class ConfigCache
     public function set(string $key, $value): void
     {
         $this->config[$key] = $value;
-    }
-
-    /**
-     * Check if cache has been populated
-     */
-    public function isPopulated(): bool
-    {
-        return $this->populated;
-    }
-
-    /**
-     * Get all cached configuration
-     *
-     * @return array<string, mixed>
-     */
-    public function all(): array
-    {
-        return $this->config;
-    }
-
-    /**
-     * Clear all cached configuration
-     *
-     * Useful for testing.
-     */
-    public function clear(): void
-    {
-        $this->config = [];
-        $this->populated = false;
     }
 
     /**

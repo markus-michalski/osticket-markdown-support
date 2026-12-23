@@ -340,21 +340,6 @@ MARKDOWN;
     }
 
     /**
-     * Test getOriginal() method (returns raw Markdown)
-     */
-    public function testGetOriginalMethod(): void
-    {
-        $markdown = '**Bold** text';
-        $body = new MarkdownThreadEntryBody($markdown);
-
-        $original = $body->getOriginal();
-
-        // Should return raw Markdown, not HTML
-        $this->assertSame('**Bold** text', $original);
-        $this->assertStringNotContainsString('<strong>', $original);
-    }
-
-    /**
      * Test getType() method
      */
     public function testGetTypeMethod(): void

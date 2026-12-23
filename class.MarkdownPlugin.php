@@ -478,28 +478,4 @@ class MarkdownPlugin extends Plugin
     {
         $this->threadEntryHandler->onThreadEntryCreated($entry);
     }
-
-    // =========================================================================
-    // Backward Compatibility
-    // =========================================================================
-
-    /**
-     * Debug logging function (deprecated)
-     *
-     * @deprecated Debug logging has been removed from production code
-     */
-    public static function debugLog(string $message, string $level = 'DEBUG', array $context = []): void
-    {
-        // No-op: Kept for backward compatibility
-    }
-
-    /**
-     * Legacy static config cache access
-     *
-     * @deprecated Use ConfigCache::getInstance() instead
-     */
-    public static function getCachedConfig(): array
-    {
-        return ConfigCache::getInstance()->all();
-    }
 }
