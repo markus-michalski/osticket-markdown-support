@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Nothing yet
+
+### Changed
+- Nothing yet
+
+### Deprecated
+- Nothing yet
+
+### Removed
+- Nothing yet
+
+### Fixed
+- Nothing yet
+
+### Security
+- Nothing yet
+
+## [2.3.0] - 2026-12-23
+
 ### Changed
 - The live preview uses osTicket's own `ajax.php` and requires a login; it is limited to 64 KB
 - Markdown that is longer than 64 KB, nested too deeply, repeats long links too often or takes longer than a second to render is shown as plain text
@@ -150,5 +170,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [2.1.0]: https://github.com/markus-michalski/osticket-markdown-support/releases/tag/v2.1.0
 [2.2.0]: https://github.com/markus-michalski/osticket-markdown-support/releases/tag/v2.2.0
 [2.2.1]: https://github.com/markus-michalski/osticket-markdown-support/releases/tag/v2.2.1
-[Unreleased]: https://github.com/markus-michalski/osticket-markdown-support/compare/v2.2.2...HEAD
+[Unreleased]: https://github.com/markus-michalski/osticket-markdown-support/compare/v2.3.0...HEAD
 [2.2.2]: https://github.com/markus-michalski/osticket-markdown-support/releases/tag/v2.2.2
+[2.3.0]: https://github.com/markus-michalski/osticket-markdown-support/releases/tag/v2.3.0
