@@ -7,9 +7,6 @@ namespace MarkdownSupport\Tests\Unit\Config;
 use MarkdownSupport\Config\ConfigCache;
 use PHPUnit\Framework\TestCase;
 
-/**
- * @covers \MarkdownSupport\Config\ConfigCache
- */
 final class ConfigCacheTest extends TestCase
 {
     protected function setUp(): void

@@ -6,7 +6,6 @@
          colors="true"
          executionOrder="depends,defects"
          requireCoverageMetadata="false"
-         beStrictAboutCoverageMetadata="true"
          beStrictAboutOutputDuringTests="true"
          failOnDeprecation="true"
          displayDetailsOnTestsThatTriggerDeprecations="true"

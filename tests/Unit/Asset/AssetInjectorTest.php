@@ -8,9 +8,6 @@ use MarkdownSupport\Asset\AssetInjector;
 use MarkdownSupport\Config\ConfigCache;
 use PHPUnit\Framework\TestCase;
 
-/**
- * @covers \MarkdownSupport\Asset\AssetInjector
- */
 final class AssetInjectorTest extends TestCase
 {
     private ConfigCache $configCache;

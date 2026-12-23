@@ -35,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nothing yet
 
 ### Fixed
+- The text of a Markdown field is no longer lost when osTicket starts its HTML editor around the field, for example after an AJAX request
+- The heading button switches through all six levels, wherever the cursor is in the line
+- The editor files of a new plugin version are loaded with the first request after the update
 - An installation from Git without `composer install` no longer stops osTicket with a fatal error; the plugin stays inactive, gives the reason in the PHP error log and in its configuration form, and existing Markdown entries show their source. Entries edited in this state become text entries. The "Require Markdown Plugin" check of the API Endpoints plugin still passes in this state, as it already does for a disabled plugin
 - Editor assets are no longer appended to PDF print output or other output that is not an HTML document
 - Markdown auto-detection works for tickets created over the JSON and XML API; with detection or an explicit `markdown` format, headings, quotes and blank lines are kept. JSON messages are stored as written, except for emoji and some symbols (such as `©`, `°` and `✓`), which osTicket removes. In XML messages, osTicket removes spaces and line breaks next to entities such as `&gt;` and `&amp;` before the plugin gets the text: put the message in a CDATA section. In XML requests over 4 KB, single spaces or line breaks can be lost even then, so use JSON for long messages

@@ -6,6 +6,7 @@ import { $ } from './globals.js';
 import { debugLog } from './utils.js';
 import { MarkdownEditor } from './core.js';
 import { canSendFormat } from './format-switcher.js';
+import { findRedactorBox, removeRedactorBox } from './redactor-bridge.js';
 
 /**
  * Register jQuery plugin $.fn.markdownEditor
@@ -112,8 +113,7 @@ function preventRedactorReInitialization() {
             if ($textarea.attr('data-wants-redactor') === 'true') {
                 return;
             }
-            const $redactorBox = $textarea.siblings('.redactor-box');
-            if ($redactorBox.length > 0) {
+            if (findRedactorBox($textarea).length > 0) {
                 debugLog('Redactor was re-initialized! Destroying immediately...', 'DEBUG');
                 if (typeof $textarea.redactor === 'function') {
                     try {
@@ -122,7 +122,7 @@ function preventRedactorReInitialization() {
                         // Silently ignore
                     }
                 }
-                $redactorBox.remove();
+                removeRedactorBox($textarea);
                 $textarea.show();
                 $textarea.removeClass('richtext');
                 $textarea.removeData('redactor');

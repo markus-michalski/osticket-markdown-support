@@ -148,6 +148,8 @@ export class MarkdownEditor {
         this.textarea.addClass('markdown-textarea');
 
         this.ensureFormatField();
+        // Observes the parent of the textarea, which is a new one now
+        this.setupRedactorProtection();
     }
 
     // -- Delegated module methods --

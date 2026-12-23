@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setupDom } from './helpers.js';
 import { MarkdownEditor } from '../../js/src/core.js';
+import { setupCannedResponseHandler } from '../../js/src/canned-response.js';
 import { autoInit, registerPlugin, initializeEditor } from '../../js/src/bootstrap.js';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -246,7 +247,7 @@ test('compact editors with content start in HTML format', async () => {
         assert.equal($('.format-switcher-select').length, 1);
         assert.deepEqual(sent($), [`format[${name}]=markdown`]);
 
-        await switchTo(editor, 'html');
+        editor.switchFormat('html');
         assert.deepEqual(sent($), [`format[${name}]=html`]);
     }
 });
@@ -289,4 +290,118 @@ test('editors start on their own and again after a help topic change', async () 
     await wait(700);
     assert.equal($('.markdown-editor-container').length, 1);
     assert.equal($('textarea[name=a1b2]').val(), '- a\n    - b');
+});
+
+function image(window, name = 'a.png', type = 'image/png') {
+    return new window.File(['x'], name, { type });
+}
+
+function paste($, editor, items) {
+    const event = $.Event('paste', { originalEvent: { preventDefault() {}, clipboardData: { items } } });
+    editor.textarea.trigger(event);
+    return event.isDefaultPrevented();
+}
+
+test('pasted images are uploaded, pasted text is left to the browser', async () => {
+    const { $, window, editor, requests } = upload();
+    await wait(10);
+    requests.length = 0;
+    assert.equal(paste($, editor, [{ type: 'text/plain', getAsFile: () => null }]), false);
+    assert.equal(paste($, editor, [{ type: 'image/svg+xml', getAsFile: () => image(window) }]), false);
+    assert.equal(paste($, editor, [{ type: 'image/png', getAsFile: () => image(window) }]), true);
+    assert.match(editor.textarea.val(), /Uploading/);
+});
+
+test('names and URLs of uploaded images cannot break the Markdown', async () => {
+    const { editor, requests } = upload();
+    await wait(10);
+    requests[0].success({ '[x](y).png': { id: 1, draft_id: 5, url: 'javascript:alert(1)' } });
+    assert.match(editor.textarea.val(), /!\[xy\]\(#invalid-url\)/);
+});
+
+test('the image button uploads the selected files', (context) => {
+    context.mock.timers.enable({ apis: ['setTimeout'] });
+    const { $, window } = setup(`<form><input name="__CSRFToken__" value="t">${field}</form>`);
+    globalThis.FormData = window.FormData;
+    const editor = start($);
+    editor.toolbar.find('[data-action="image"]').trigger('click');
+    const $input = $('body > input[type="file"]');
+    Object.defineProperty($input[0], 'files', { value: [image(window)] });
+    $input.trigger('change');
+    assert.match(editor.textarea.val(), /Uploading/);
+    assert.equal($('body > input[type="file"]').length, 0);
+});
+
+test('without an upload address the image button shows an error', (context) => {
+    context.mock.timers.enable({ apis: ['setTimeout'] });
+    const { $ } = setup('<form><textarea name="response"></textarea></form>');
+    const editor = start($);
+    editor.toolbar.find('[data-action="image"]').trigger('click');
+    assert.match($('.markdown-upload-error').text(), /not available/);
+    assert.equal($('body > input[type="file"]').length, 0);
+});
+
+for (const [ticket, url] of [['', 'ajax.php/kb/canned-response/3.json'], ['<input name="id" value="9">', 'ajax.php/tickets/9/canned-resp/3.json']]) {
+    test(`a canned response is inserted as Markdown with its files: ${url}`, async () => {
+        const { $ } = setup(`<form>${ticket}<select id="cannedResp"><option value="0"></option><option value="3">x</option></select>
+            <textarea name="response"></textarea><div class="attachments"><div class="dropzone"></div></div></form>`);
+        const files = [];
+        const requests = [];
+        $.ajax = (options) => { if (/canned/.test(options.url)) requests.push(options); };
+        $('.dropzone').data('dropbox', { addNode: file => files.push(file) });
+        const editor = start($);
+        setupCannedResponseHandler(editor);
+        await wait(600);
+
+        $('#cannedResp').trigger('change');
+        assert.equal(requests.length, 0);
+        $('#cannedResp').val('3').trigger('change');
+        assert.deepEqual(requests.map(request => request.url), [url]);
+        requests[0].success({ response: '<p><b>a</b></p>', files: ['f'] });
+        assert.equal(editor.textarea.val().trim(), '**a**');
+        assert.deepEqual(files, ['f']);
+    });
+}
+
+for (const [name, wrap] of [
+    ['next to', textarea => textarea.after('<div class="redactor-box"></div>')],
+    ['around', textarea => textarea.wrap('<div class="redactor-box"></div>')]
+]) {
+    test(`an HTML editor that osTicket starts ${name} a Markdown field is removed`, async () => {
+        const { $, window } = setup(`<form>${field}</form>`);
+        globalThis.Node = window.Node;
+        const editor = start($);
+        autoInit();
+        await wait(500);
+        editor.textarea.val('**a**');
+        wrap(editor.textarea);
+        $(window.document).trigger('ajaxComplete');
+        assert.equal($('.redactor-box').length, 0);
+        assert.equal(editor.textarea[0].isConnected, true);
+        assert.equal(editor.textarea.val(), '**a**');
+    });
+
+    test(`an HTML editor that starts ${name} a Markdown field without a request is removed`, async () => {
+        const { $ } = setup(`<form>${field}</form>`);
+        const editor = start($);
+        await wait(500);
+        editor.textarea.val('**a**');
+        wrap(editor.textarea);
+        await wait(10);
+        assert.equal($('.redactor-box').length, 0);
+        assert.equal(editor.textarea[0].isConnected, true);
+        assert.equal(editor.textarea.val(), '**a**');
+        assert.equal(editor.textarea.data('markdownEditor'), editor);
+    });
+}
+
+test('the HTML editor of a field in HTML format is kept after a request', async () => {
+    const { $, window } = setup(`<form>${field}</form>`, { defaultFormat: 'html' });
+    globalThis.Node = window.Node;
+    const editor = start($);
+    autoInit();
+    await wait(500);
+    editor.textarea.wrap('<div class="redactor-box"></div>');
+    $(window.document).trigger('ajaxComplete');
+    assert.equal($('.redactor-box').length, 1);
 });

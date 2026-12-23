@@ -54,4 +54,17 @@ final class AtomicFileTest extends TestCase
 
         self::assertSame('new', file_get_contents($this->osTicket->threadFile));
     }
+
+    public function testProtectedFileStaysUnchanged(): void
+    {
+        if (posix_getuid() === 0) {
+            self::markTestSkipped('root can write to all files');
+        }
+        chmod($this->osTicket->threadFile, 0444);
+        chmod($this->osTicket->include, 0555);
+
+        self::assertFalse(AtomicFile::write($this->osTicket->threadFile, 'new'));
+
+        self::assertSame(TemporaryOsTicket::THREAD_CLASS, file_get_contents($this->osTicket->threadFile));
+    }
 }

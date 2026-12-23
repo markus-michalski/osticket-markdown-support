@@ -113,8 +113,8 @@ class MarkdownPlugin extends Plugin
         }
 
         $this->prepareCore();
-        $this->populateConfigCache();
         $this->checkVersion();
+        $this->populateConfigCache();
 
         // Without support in osTicket, new Markdown entries could not be opened
         if (!$this->isEnabled() || !$this->markdownAvailable) {

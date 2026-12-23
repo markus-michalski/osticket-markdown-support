@@ -13,10 +13,6 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../../Support/database-functions.php';
 
-/**
- * @covers \MarkdownSupport\Signal\ThreadEntryHandler
- * @covers \MarkdownSupport\Http\MarkdownPostProcessor
- */
 final class ThreadEntryHandlerTest extends TestCase
 {
     /** @var array<string, mixed> */

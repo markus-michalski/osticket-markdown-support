@@ -198,9 +198,20 @@ export function restoreRedactor(editor) {
 /**
  * Redactor moves the textarea into its box
  */
-function findRedactorBox($textarea) {
+export function findRedactorBox($textarea) {
     const $parentBox = $textarea.closest('.redactor-box');
     return $parentBox.length > 0 ? $parentBox : $textarea.siblings('.redactor-box');
+}
+
+/**
+ * Remove the box of a Redactor that osTicket started on a Markdown field, but keep the field
+ *
+ * @param {jQuery} $textarea
+ * @param {jQuery} $box
+ */
+export function removeRedactorBox($textarea, $box = findRedactorBox($textarea)) {
+    if ($box.length > 0 && $.contains($box[0], $textarea[0])) $box.before($textarea);
+    $box.remove();
 }
 
 /**
@@ -395,7 +406,7 @@ export function setupRedactorProtection(editor) {
                 if (node.nodeType === 1 && $(node).hasClass('redactor-box')) {
                     debugLog('Detected Redactor re-initialization! Cleaning up...', 'DEBUG');
 
-                    $(node).remove();
+                    removeRedactorBox(editor.textarea, $(node));
                     editor.textarea.show();
                     editor.textarea.removeClass('richtext');
                     editor.textarea.attr('data-markdown-enabled', 'true');
