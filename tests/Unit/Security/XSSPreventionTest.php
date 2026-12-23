@@ -76,8 +76,11 @@ class XSSPreventionTest extends TestCase
 
         // JavaScript URL should NOT be executable (either removed or encoded)
         // Parsedown URL-encodes the colon, making it safe
-        $this->assertStringNotContainsString('href="javascript:', $html,
-            'javascript: URLs must not be directly executable in href');
+        $this->assertStringNotContainsString(
+            'href="javascript:',
+            $html,
+            'javascript: URLs must not be directly executable in href'
+        );
     }
 
     /**
@@ -100,8 +103,11 @@ class XSSPreventionTest extends TestCase
             $html = $body->display();
 
             // The key security check: href should not contain executable "javascript:"
-            $this->assertStringNotContainsString('href="javascript:', $html,
-                "Executable JavaScript URLs must be blocked: {$maliciousMarkdown}");
+            $this->assertStringNotContainsString(
+                'href="javascript:',
+                $html,
+                "Executable JavaScript URLs must be blocked: {$maliciousMarkdown}"
+            );
         }
     }
 
@@ -168,10 +174,16 @@ class XSSPreventionTest extends TestCase
             $html = $body->display();
 
             // Script tags should be escaped (not executable)
-            $this->assertStringNotContainsString('<script>', $html,
-                "Executable script tags must be escaped: {$maliciousMarkdown}");
-            $this->assertStringNotContainsString('<svg', $html,
-                "SVG tags should be escaped: {$maliciousMarkdown}");
+            $this->assertStringNotContainsString(
+                '<script>',
+                $html,
+                "Executable script tags must be escaped: {$maliciousMarkdown}"
+            );
+            $this->assertStringNotContainsString(
+                '<svg',
+                $html,
+                "SVG tags should be escaped: {$maliciousMarkdown}"
+            );
         }
     }
 
@@ -194,8 +206,11 @@ class XSSPreventionTest extends TestCase
             $html = $body->display();
 
             // None of the case variations should be directly executable
-            $this->assertDoesNotMatchRegularExpression('/href="javascript:/i', $html,
-                "Executable JavaScript URLs must be blocked: {$maliciousMarkdown}");
+            $this->assertDoesNotMatchRegularExpression(
+                '/href="javascript:/i',
+                $html,
+                "Executable JavaScript URLs must be blocked: {$maliciousMarkdown}"
+            );
         }
     }
 
@@ -317,8 +332,11 @@ class XSSPreventionTest extends TestCase
         // Script should never be executable
         $this->assertStringNotContainsString('<script>', $html, 'Script tags must not be executable');
         // HTML entities should remain safe (either as-is or double-encoded)
-        $this->assertMatchesRegularExpression('/&#60;|&amp;#60;/', $html,
-            'HTML entities should remain encoded');
+        $this->assertMatchesRegularExpression(
+            '/&#60;|&amp;#60;/',
+            $html,
+            'HTML entities should remain encoded'
+        );
     }
 
     /**
@@ -385,8 +403,11 @@ class XSSPreventionTest extends TestCase
         $html = $body->display();
 
         // The key security check: src should not contain executable "javascript:"
-        $this->assertStringNotContainsString('src="javascript:', $html,
-            'javascript: URLs must not be directly executable in src');
+        $this->assertStringNotContainsString(
+            'src="javascript:',
+            $html,
+            'javascript: URLs must not be directly executable in src'
+        );
     }
 
     /**

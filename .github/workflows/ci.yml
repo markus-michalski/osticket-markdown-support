@@ -44,6 +44,26 @@ jobs:
         # Fails if the run is cut short: a call to exit() in tested code ends PHPUnit with exit code 0
         run: composer test:ci
 
+  code-style:
+    name: Code Style (PSR-12)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - name: Install Composer Dependencies
+        run: composer install --prefer-dist --no-progress
+
+      - name: PHPCS (phpcs.xml.dist)
+        run: composer cs
+
   old-php:
     name: Files Loaded on Old PHP Versions
     runs-on: ubuntu-latest

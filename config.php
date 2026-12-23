@@ -11,7 +11,8 @@ if (defined('INCLUDE_DIR') && file_exists(INCLUDE_DIR . 'class.plugin.php')) {
  * Configuration options for the Markdown Support plugin, allowing admins
  * to control Markdown functionality and behavior.
  */
-class MarkdownConfig extends PluginConfig {
+class MarkdownConfig extends PluginConfig
+{
     // The renderer overrides internal methods of this version, see composer.json
     const MIN_PARSEDOWN = '1.8.0';
     const UNSUPPORTED_PARSEDOWN = '1.9';
@@ -22,11 +23,16 @@ class MarkdownConfig extends PluginConfig {
      * @param string $plugin Plugin identifier
      * @return array Translation functions
      */
-    static function translate($plugin = 'markdown-support') {
+    public static function translate($plugin = 'markdown-support')
+    {
         if (!method_exists('Plugin', 'translate')) {
             return array(
-                function($x) { return $x; },
-                function($x, $y, $n) { return $n != 1 ? $y : $x; },
+                function ($x) {
+                    return $x;
+                },
+                function ($x, $y, $n) {
+                    return $n != 1 ? $y : $x;
+                },
             );
         }
         /** @disregard P1013 (Plugin class may not exist in test environment) */
@@ -38,7 +44,8 @@ class MarkdownConfig extends PluginConfig {
      *
      * @return array Configuration fields
      */
-    function getOptions() {
+    public function getOptions()
+    {
         list($__) = self::translate();
 
         return self::getDependencyNotice($__) + array(
@@ -121,7 +128,8 @@ class MarkdownConfig extends PluginConfig {
      *
      * @return string|null 'php', 'vendor' or 'parsedown', null if nothing is missing
      */
-    static function getMissingRequirement() {
+    public static function getMissingRequirement()
+    {
         if (PHP_VERSION_ID < 80200) {
             return 'php';
         }
@@ -142,7 +150,8 @@ class MarkdownConfig extends PluginConfig {
     /**
      * @return string Reason for the PHP error log, empty if nothing is missing
      */
-    static function describeMissingRequirement() {
+    public static function describeMissingRequirement()
+    {
         switch (self::getMissingRequirement()) {
             case 'php':
                 return 'PHP 8.2 or newer is required, this is PHP ' . PHP_VERSION . '.';
@@ -166,7 +175,8 @@ class MarkdownConfig extends PluginConfig {
      * @param callable $__ Translation function
      * @return array Notice without a value, empty if nothing is missing
      */
-    private static function getDependencyNotice($__) {
+    private static function getDependencyNotice($__)
+    {
         $missing = self::getMissingRequirement();
         if ($missing === null) {
             return array();
@@ -203,7 +213,8 @@ class MarkdownConfig extends PluginConfig {
      * @param array $errors Errors array (by reference)
      * @return bool True if valid
      */
-    function pre_save(&$config = [], &$errors = []) {
+    public function pre_save(&$config = [], &$errors = [])
+    {
         // Validate that if auto_convert is enabled, plugin must be enabled
         // Use $config (new values) instead of $this->get() (old values)
 

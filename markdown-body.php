@@ -29,15 +29,16 @@ require_once $autoload_file;
  * Layer 1: Parsedown SafeMode - Escapes inline HTML, blocks <script> tags
  * Layer 2: Format::safe_html() - Removes javascript: URLs and dangerous attributes
  */
-class MarkdownThreadEntryBody extends ThreadEntryBody {
-
+class MarkdownThreadEntryBody extends ThreadEntryBody
+{
     /**
      * Constructor
      *
      * @param string $body Markdown content
      * @param array $options Options from osTicket; 'image_options' names the entry since 1.18.5
      */
-    function __construct($body, $options=array()) {
+    public function __construct($body, $options = array())
+    {
         parent::__construct($body, 'markdown', $options);
     }
 
@@ -54,7 +55,8 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
      * @param string|bool $output Output mode: 'html', 'email', 'pdf', or false for HTML to be saved
      * @return string Rendered HTML
      */
-    function display($output=false) {
+    public function display($output = false)
+    {
         // Handle empty body
         if (empty($this->body)) {
             return '';
@@ -69,21 +71,21 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
 
         // Handle different output modes
         switch ($output) {
-        case 'email':
-            // Email clients need inline styles and safe HTML
-            return $this->prepareForEmail($html);
+            case 'email':
+                // Email clients need inline styles and safe HTML
+                return $this->prepareForEmail($html);
 
-        case 'pdf':
-            // PDF export needs clean HTML without styles
-            return $this->prepareForPdf($html);
+            case 'pdf':
+                // PDF export needs clean HTML without styles
+                return $this->prepareForPdf($html);
 
-        case 'html':
-            // The browser cannot load references
-            $entryId = $this->options['image_options']['object_id'] ?? null;
-            return EntryImages::addUrls($html, $this->body, $entryId === null ? null : (int) $entryId);
+            case 'html':
+                // The browser cannot load references
+                $entryId = $this->options['image_options']['object_id'] ?? null;
+                return EntryImages::addUrls($html, $this->body, $entryId === null ? null : (int) $entryId);
 
-        default:
-            return $html;
+            default:
+                return $html;
         }
     }
 
@@ -93,7 +95,8 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
      * @param string $html Sanitized HTML
      * @return string Email-ready HTML
      */
-    function prepareForEmail($html) {
+    public function prepareForEmail($html)
+    {
         // Future: Add inline CSS styles for better email rendering
         // For now, return sanitized HTML as-is
         return $html;
@@ -105,7 +108,8 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
      * @param string $html Sanitized HTML
      * @return string PDF-ready HTML
      */
-    function prepareForPdf($html) {
+    public function prepareForPdf($html)
+    {
         // PDF export needs clean HTML without external resources
         // Remove any remaining external links to images/scripts
         $html = preg_replace('/<img[^>]+src="https?:\/\/[^"]+"[^>]*>/i', '[Image]', $html);
@@ -118,7 +122,8 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
      *
      * @return string Rendered HTML
      */
-    function toHtml() {
+    public function toHtml()
+    {
         return $this->display('html');
     }
 
@@ -129,7 +134,8 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
      *
      * @return string Plain text without HTML tags
      */
-    function getSearchable() {
+    public function getSearchable()
+    {
         // Convert to HTML first
         $html = $this->display();
 
@@ -142,7 +148,8 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
      *
      * @return string Rendered HTML
      */
-    function getClean() {
+    public function getClean()
+    {
         return $this->display();
     }
 
@@ -151,7 +158,8 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
      *
      * @return string 'markdown'
      */
-    function getType() {
+    public function getType()
+    {
         return 'markdown';
     }
 
@@ -160,7 +168,8 @@ class MarkdownThreadEntryBody extends ThreadEntryBody {
      *
      * @return bool True if body is empty
      */
-    function isEmpty() {
+    public function isEmpty()
+    {
         return empty(trim((string)$this->body));
     }
 }

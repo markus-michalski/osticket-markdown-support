@@ -457,8 +457,7 @@ final class ThreadEntryHandlerTest extends TestCase
         array $entries,
         ?MarkdownPostProcessor $processor = null,
         ?object $detector = null
-    ): void
-    {
+    ): void {
         $handler = new ThreadEntryHandler(ConfigCache::getInstance(), $detector, $processor);
         foreach ($entries as $entry) {
             $handler->keepSourceOfEditedEntry($entry);

@@ -10,6 +10,7 @@
  * Editing an entry in this state turns it into a text entry, because osTicket
  * saves the edited entry with the type of this body.
  */
+
 if (class_exists('TextThreadEntryBody') && !class_exists('MarkdownThreadEntryBody', false)) {
     class MarkdownThreadEntryBody extends TextThreadEntryBody
     {

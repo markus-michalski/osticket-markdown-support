@@ -80,8 +80,11 @@ class EdgeCasesTest extends TestCase
         $executionTime = $endTime - $startTime;
 
         // Should complete in reasonable time (< 5 seconds)
-        $this->assertLessThan(5, $executionTime,
-            "Rendering 1,000 lines took {$executionTime}s (should be < 5s)");
+        $this->assertLessThan(
+            5,
+            $executionTime,
+            "Rendering 1,000 lines took {$executionTime}s (should be < 5s)"
+        );
 
         // Verify content was rendered
         $this->assertStringContainsString('Line 1', $html);
@@ -265,8 +268,11 @@ MARKDOWN;
         // Test PDF mode (should strip external images)
         $pdfOutput = $body->display('pdf');
         $this->assertStringContainsString('<h1>Heading', $pdfOutput);
-        $this->assertStringNotContainsString('https://example.com/img.png', $pdfOutput,
-            'PDF mode should strip external image URLs');
+        $this->assertStringNotContainsString(
+            'https://example.com/img.png',
+            $pdfOutput,
+            'PDF mode should strip external image URLs'
+        );
     }
 
     /**
@@ -460,8 +466,11 @@ MARKDOWN;
         $executionTime = $endTime - $startTime;
 
         // Should complete in reasonable time (< 2 seconds)
-        $this->assertLessThan(2, $executionTime,
-            "Rendering 1000 bold markers took {$executionTime}s (should be < 2s)");
+        $this->assertLessThan(
+            2,
+            $executionTime,
+            "Rendering 1000 bold markers took {$executionTime}s (should be < 2s)"
+        );
 
         $this->assertStringContainsString('<strong>bold0</strong>', $html);
         $this->assertStringContainsString('<strong>bold999</strong>', $html);

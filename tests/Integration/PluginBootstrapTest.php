@@ -175,10 +175,16 @@ class PluginBootstrapTest extends TestCase
         $output = ob_get_clean();
 
         // Verify assets were injected
-        $this->assertStringContainsString('markdown-editor.css', $output,
-            'CSS should be injected on ticket view');
-        $this->assertStringContainsString('markdown-editor.js', $output,
-            'JavaScript should be injected on ticket view');
+        $this->assertStringContainsString(
+            'markdown-editor.css',
+            $output,
+            'CSS should be injected on ticket view'
+        );
+        $this->assertStringContainsString(
+            'markdown-editor.js',
+            $output,
+            'JavaScript should be injected on ticket view'
+        );
     }
 
     /**
@@ -209,8 +215,10 @@ class PluginBootstrapTest extends TestCase
 
         $result = $this->plugin->enable();
 
-        $this->assertTrue($result === true || is_array($result) && empty($result),
-            'Enable should return true or empty errors array');
+        $this->assertTrue(
+            $result === true || is_array($result) && empty($result),
+            'Enable should return true or empty errors array'
+        );
 
         // Should have created instance
         $this->assertSame(1, $this->plugin->getNumInstances());
@@ -451,8 +459,11 @@ class PluginBootstrapTest extends TestCase
         Signal::send('object.view', $ticket);
         $output = ob_get_clean();
 
-        $this->assertStringContainsString('?v=1.2.3', $output,
-            'Version parameter should be included for cache busting');
+        $this->assertStringContainsString(
+            '?v=1.2.3',
+            $output,
+            'Version parameter should be included for cache busting'
+        );
     }
 
     /**
@@ -473,8 +484,11 @@ class PluginBootstrapTest extends TestCase
         $this->assertStringContainsString('<script defer src=', $output);
 
         // Should not contain unescaped special characters that could break HTML
-        $this->assertStringNotContainsString('"><script>', $output,
-            'Output should not be vulnerable to XSS via attribute injection');
+        $this->assertStringNotContainsString(
+            '"><script>',
+            $output,
+            'Output should not be vulnerable to XSS via attribute injection'
+        );
     }
 
     /**
@@ -577,8 +591,10 @@ class PluginBootstrapTest extends TestCase
         $config = $this->plugin->getConfig();
 
         $this->assertTrue($config->get('enabled'), 'Plugin should be enabled by default');
-        $this->assertFalse($config->get('auto_convert_to_markdown'),
-            'Auto-convert should be disabled by default');
+        $this->assertFalse(
+            $config->get('auto_convert_to_markdown'),
+            'Auto-convert should be disabled by default'
+        );
     }
 
     /**

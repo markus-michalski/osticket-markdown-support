@@ -18,7 +18,7 @@ composer install
 ## Code Style
 
 - **Language:** PHP, JavaScript, CSS
-- **PHP Standard:** PSR-12
+- **PHP Standard:** PSR-12, checked in CI (`composer cs`, automatic fixes with `composer cs:fix`)
 - **Comments:** English
 - **Testing:** PHPUnit 10.5
 
