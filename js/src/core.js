@@ -20,6 +20,9 @@ import {
     insertList, insertBlockquote, insertHorizontalRule, setupKeyboardShortcuts
 } from './text-actions.js';
 
+/** Fields whose Markdown is converted on the server, see SubmittedFormats::getFieldsWithoutEntryType() */
+const CONVERTED_FIELDS = /^(?:comments|[0-9a-f]{14}|[0-9a-f]{16})$/;
+
 export class MarkdownEditor {
 
     constructor(textarea, options = {}) {
@@ -50,7 +53,11 @@ export class MarkdownEditor {
         this.toolbar = null;
         this.previewPane = null;
         this.debounceTimer = null;
-        this.currentFormat = this.options.replaces?.currentFormat || globalConfig.defaultFormat || 'markdown';
+        // osTicket saves the other fields as HTML, for example signatures
+        this.savesMarkdown = !this.options.compact || CONVERTED_FIELDS.test(this.textarea.attr('name') || '');
+        this.currentFormat = this.options.replaces?.currentFormat
+            || (this.options.compact && this.hasHtmlContent() ? 'html' : globalConfig.defaultFormat)
+            || 'markdown';
         this.hasPreview = !this.options.compact && Boolean(globalConfig.previewApiUrl);
         this.containsHtml = this.currentFormat === 'html';
         this.formatSwitches = 0;
@@ -73,8 +80,7 @@ export class MarkdownEditor {
 
         if (this.currentFormat !== 'html') {
             debugLog('Destroying Redactor (not HTML format)', 'DEBUG');
-            // osTicket fills rich text fields with HTML, for example from drafts
-            this.containsHtml = this.textarea.hasClass('richtext') && this.textarea.val().trim() !== '';
+            this.containsHtml = this.hasHtmlContent();
             this.destroyRedactor();
             if (this.options.replaces) {
                 this.textarea.val(this.options.replaces.textarea.val());
@@ -87,6 +93,7 @@ export class MarkdownEditor {
             }
         } else {
             debugLog('Keeping Redactor (HTML format)', 'DEBUG');
+            if (this.options.compact) this.ensureFormatField();
         }
 
         if (this.options.allowFormatSwitch) {
@@ -192,13 +199,22 @@ export class MarkdownEditor {
     // -- Format switching (orchestrator) --
 
     /**
-     * Compact editors are used for fields that osTicket always saves as HTML,
-     * for example signatures. Their HTML content is not converted.
+     * osTicket fills rich text fields with HTML, for example from drafts
+     */
+    hasHtmlContent() {
+        return this.textarea.hasClass('richtext') && this.textarea.val().trim() !== '';
+    }
+
+    /**
+     * The content stays HTML if osTicket could not save the Markdown
      */
     convertContentToMarkdown() {
-        if (!this.containsHtml || this.options.compact) return;
+        if (!this.containsHtml) return;
 
-        this.textarea.val(this.htmlToMarkdown(this.textarea.val()));
+        const markdown = this.htmlToMarkdown(this.textarea.val());
+        if (!this.savesMarkdown && markdown.trim() !== '') return;
+
+        this.textarea.val(markdown);
         this.containsHtml = false;
     }
 
@@ -262,10 +278,6 @@ export class MarkdownEditor {
         this.currentFormat = newFormat;
         const switchId = ++this.formatSwitches;
         if (this.container) this.container.attr('data-format', newFormat);
-
-        if (this.formatField) {
-            this.ensureFormatField();
-        }
 
         this.textarea.removeClass('markdown-active markdown-textarea');
         this.textarea.removeAttr('data-markdown-enabled');
@@ -345,6 +357,9 @@ export class MarkdownEditor {
                 this.renderPreview();
             }
         }
+
+        // The content decides on the format, so this comes after its conversion
+        if (this.formatField) this.ensureFormatField();
 
         this.textarea.trigger('formatChanged', [oldFormat, newFormat]);
         debugLog(`Format switch complete: ${oldFormat} → ${newFormat}`, 'DEBUG');

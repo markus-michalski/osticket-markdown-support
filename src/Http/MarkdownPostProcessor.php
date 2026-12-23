@@ -31,6 +31,9 @@ final class MarkdownPostProcessor
     /** @var array<string, string> Expected text in the database per field */
     private array $converted = [];
 
+    /** @var string[] Fields named after an entry type that were filled in */
+    private array $filledFields = [];
+
     /** @var array<int, string> Markdown source per thread entry ID */
     private array $entries = [];
 
@@ -64,6 +67,10 @@ final class MarkdownPostProcessor
         if (!class_exists('MarkdownThreadEntryBody')) {
             return;
         }
+
+        $this->filledFields = array_filter(SubmittedFormats::FIELD_BY_TYPE, static function (string $field): bool {
+            return !empty($_POST[$field]);
+        });
 
         // A single format applies to all fields and changes with the first one
         $names = array_merge(['response', 'note', 'message'], SubmittedFormats::getFieldsWithoutEntryType());
@@ -129,13 +136,15 @@ final class MarkdownPostProcessor
      *
      * Called from the threadentry.created signal handler. One request can create
      * several entries (reply, note, system notes), so an entry only counts when its
-     * text belongs to the submitted field for its type or to a field whose name does
-     * not tell the type. Other entries stay untouched.
+     * text belongs to the submitted field for its type. Only if this field was empty,
+     * the entry can come from a field whose name does not tell the type. Other entries
+     * stay untouched.
      */
     public function recordEntry(int $entryId, string $type, string $savedBody): void
     {
-        $fields = array_diff(array_keys($this->converted), SubmittedFormats::FIELD_BY_TYPE);
-        array_unshift($fields, SubmittedFormats::FIELD_BY_TYPE[$type] ?? '');
+        $fields = isset($this->filledFields[$type])
+            ? [$this->filledFields[$type]]
+            : array_diff(array_keys($this->converted), SubmittedFormats::FIELD_BY_TYPE);
 
         foreach ($fields as $field) {
             if (isset($this->converted[$field]) && TextFingerprint::matches($this->converted[$field], $savedBody)) {

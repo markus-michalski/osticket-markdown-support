@@ -7,6 +7,17 @@ import { debugLog } from './utils.js';
 import { t } from './i18n.js';
 
 /**
+ * Get the textarea or the box that Redactor puts around it and removes with its content
+ *
+ * @param {object} editor - MarkdownEditor instance
+ * @returns {jQuery}
+ */
+function getEditorElement(editor) {
+    const $box = editor.textarea.closest('.redactor-box');
+    return $box.length > 0 ? $box : editor.textarea;
+}
+
+/**
  * Create standalone format switcher (placed before textarea)
  *
  * @param {object} editor - MarkdownEditor instance
@@ -62,7 +73,7 @@ export function createFormatSwitcherStandalone(editor) {
     });
 
     $wrapper.append($label).append($select);
-    editor.textarea.before($wrapper);
+    getEditorElement(editor).before($wrapper);
     editor.formatSwitcher = $wrapper;
     editor.formatSwitcherSelect = $select;
 
@@ -104,8 +115,8 @@ export function createFormatSwitcher(editor) {
 }
 
 /**
- * Add a hidden field with the format of this editor's content, which is HTML in
- * compact editors for existing text, see convertContentToMarkdown()
+ * Add a hidden field with the format of this editor's content, which can still
+ * be HTML in Markdown mode, see convertContentToMarkdown()
  *
  * @param {object} editor - MarkdownEditor instance
  */
@@ -116,9 +127,9 @@ export function ensureFormatField(editor) {
 
     if (!editor.formatField) {
         editor.formatField = $('<input>', { type: 'hidden', name: `format[${name}]` });
-        editor.textarea.after(editor.formatField);
+        getEditorElement(editor).after(editor.formatField);
     }
-    const format = editor.options.compact && editor.containsHtml ? 'html' : editor.currentFormat;
+    const format = !editor.savesMarkdown && editor.containsHtml ? 'html' : editor.currentFormat;
     editor.formatField.val(format);
     debugLog(`Set format of field ${name} to "${format}"`, 'DEBUG');
 }

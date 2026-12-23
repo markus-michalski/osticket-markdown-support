@@ -89,7 +89,7 @@ function upload(respond, inputs = '<input name="__CSRFToken__" value="t">') {
         originalEvent: { preventDefault() {}, stopPropagation() {}, dataTransfer: { files: ['a', 'b'].map(name => new window.File(['x'], `${name}.png`, { type: 'image/png' })) } }
     });
     editor.container.trigger(event);
-    return { $, editor, requests };
+    return { $, window, editor, requests };
 }
 
 test('images are uploaded one after another into the same draft', async () => {
@@ -195,8 +195,8 @@ test('replies and notes are not restored within one form', () => {
     assert.equal(start($).textarea.val(), '');
 });
 
-test('two fields with the same name in one page do not share their text', () => {
-    const { $ } = setup(`<form>${field}</form><form>${field}</form>`);
+test('the text of a field that is still in the page is not copied', () => {
+    const { $ } = setup(`<form>${field}${field}</form>`);
     const [first, second] = $('textarea').get();
     initializeEditor($(first));
     $(first).val('first');
@@ -204,11 +204,68 @@ test('two fields with the same name in one page do not share their text', () => 
     assert.equal($(second).val(), '');
 });
 
-test('compact editors with existing HTML content send the format HTML', () => {
-    const { $ } = setup('<form><textarea name="body" class="richtext"><p>a</p></textarea><textarea name="comments" class="richtext"></textarea></form>');
-    start($);
-    assert.equal($('input[name="format[body]"]').val(), 'html');
-    assert.equal($('input[name="format[comments]"]').val(), 'markdown');
+async function switchTo(editor, format) {
+    editor.switchFormat(format);
+    for (let i = 0; i < 100 && (editor.busy || editor.rendering || editor.currentFormat !== format); i++) await wait(20);
+}
+const sent = ($) => $('input[type=hidden]').get().map(input => `${input.name}=${input.value}`);
+
+test('empty compact editors send the selected format', async () => {
+    for (const defaultFormat of ['html', 'markdown']) {
+        for (const name of ['comments', '1234567890abcd', 'signature']) {
+            const { $ } = setup(`<form><textarea name="${name}" class="richtext"></textarea></form>`, { defaultFormat });
+            const editor = start($);
+            await switchTo(editor, 'html');
+            editor.textarea.val('<p><br></p>');
+            await switchTo(editor, 'markdown');
+            assert.equal(editor.textarea.val(), '');
+            assert.deepEqual(sent($), [`format[${name}]=markdown`]);
+        }
+    }
+});
+
+test('compact editors with content start in HTML format', async () => {
+    const html = '<p><strong>a</strong></p>';
+    for (const [name, text, format] of [['1234567890abcdef', '**a**', 'markdown'], ['comments', '**a**', 'markdown'], ['body', html, 'html']]) {
+        const { $ } = setup(`<form><div class="redactor-box"><textarea name="${name}" class="richtext">${html}</textarea></div></form>`);
+        const editor = start($);
+        assert.equal(editor.currentFormat, 'html');
+        assert.equal($('.format-switcher-select').val(), 'html');
+        assert.equal($('.redactor-box .format-switcher-select').length, 0);
+        assert.deepEqual(sent($), [`format[${name}]=html`]);
+
+        await switchTo(editor, 'markdown');
+        assert.equal(editor.textarea.val(), text);
+        assert.equal($('.format-switcher-select').length, 1);
+        assert.deepEqual(sent($), [`format[${name}]=${format}`]);
+
+        await switchTo(editor, 'html');
+        assert.deepEqual(sent($), [`format[${name}]=html`]);
+    }
+});
+
+test('uploads running during a help topic change use the new editor', async () => {
+    const { $, window, editor, requests } = upload();
+    const uploads = () => requests.filter(request => /draft/.test(request.url));
+    await wait(10);
+    editor.container.replaceWith(field);
+    const next = start($);
+    next.container.trigger($.Event('drop', {
+        originalEvent: { preventDefault() {}, stopPropagation() {}, dataTransfer: { files: [new window.File(['x'], 'c.png', { type: 'image/png' })] } }
+    }));
+    assert.deepEqual(next.textarea.val().match(/\d(?=\]\(\))/g).sort(), ['1', '2', '3']);
+    await wait(10);
+    assert.equal(uploads().length, 1);
+
+    uploads()[0].success({ 'a.png': { id: 1, draft_id: 5, url: 'file.php?key=1' } });
+    await wait(10);
+    assert.equal(uploads()[1].url, 'ajax.php/draft/5/attach');
+    uploads()[1].error({ responseText: '{"error":"too large"}' });
+    await wait(10);
+    assert.equal(next.container.find('.markdown-upload-error').text(), 'too large');
+    assert.equal(uploads().length, 3);
+    uploads()[2].success({ 'c.png': { id: 3, draft_id: 5, url: 'file.php?key=3' } });
+    assert.doesNotMatch(next.textarea.val(), /Uploading/);
 });
 
 test('editors start on their own and again after a help topic change', async () => {

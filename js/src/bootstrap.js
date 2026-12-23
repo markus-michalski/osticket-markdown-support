@@ -59,8 +59,7 @@ function getReplacedEditor($textarea) {
     const editor = messageEditors.get($textarea[0].form);
     if (!editor || !$textarea.is(messageSelector)) return null;
 
-    const [previous] = editor.textarea;
-    return !previous.isConnected && previous.name === $textarea[0].name ? editor : null;
+    return editor.textarea[0].isConnected ? null : editor;
 }
 
 /**

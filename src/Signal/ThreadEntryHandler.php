@@ -254,7 +254,8 @@ final class ThreadEntryHandler
 
         // Only if format was not explicitly set
         if (SubmittedFormats::arePerField()) {
-            return SubmittedFormats::ofEntryType($this->getEntryType($entry)) === '';
+            return SubmittedFormats::ofEntryType($this->getEntryType($entry)) === ''
+                && SubmittedFormats::getFieldsWithoutEntryType() === [];
         }
 
         return !isset($_POST['format']) || $_POST['format'] === '';

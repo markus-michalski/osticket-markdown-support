@@ -44,10 +44,11 @@ final class SubmittedFormats
     }
 
     /**
-     * Get the submitted fields that can become a thread entry, but whose name does not tell its type
+     * Get the submitted fields whose name does not tell whether they become a thread entry
      *
      * osTicket names most fields of its web forms with a hash, for example the message
-     * of a ticket or the description of a task, see FormField::getFormName().
+     * of a ticket or the description of a task, see FormField::getFormName(). Custom
+     * rich text fields are included: osTicket always shows them as HTML.
      *
      * @return string[]
      */

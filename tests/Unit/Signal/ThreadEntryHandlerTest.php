@@ -213,8 +213,7 @@ final class ThreadEntryHandlerTest extends TestCase
     }
 
     /**
-     * For example a comment on a changed custom field, or the message of a new
-     * ticket with an internal note
+     * For example the message of a new ticket with an internal note
      */
     public function testFieldsWithoutEntryTypeAreFoundByTheirText(): void
     {
@@ -229,7 +228,7 @@ final class ThreadEntryHandlerTest extends TestCase
 
         $this->process([
             new FakeThreadEntry(1, 'M', $_POST['1234567890abcdef']),
-            new FakeThreadEntry(2, 'N', $_POST['1234567890abcd']),
+            new FakeThreadEntry(2, 'R', $_POST['1234567890abcd']),
             new FakeThreadEntry(3, 'M', $_POST['note']),
             new FakeThreadEntry(4, 'N', 'system note'),
         ], $processor);
@@ -238,6 +237,29 @@ final class ThreadEntryHandlerTest extends TestCase
             1 => ['body' => "# Comment\n\n- a", 'format' => 'markdown'],
             2 => ['body' => "# Field\n\n- a", 'format' => 'markdown'],
         ], FakeDatabase::$updates);
+    }
+
+    /**
+     * @param array<string, string> $formats
+     * @testWith [{"1234567890abcd": "markdown", "response": "html"}, "# Hello", "<p>Hello</p>"]
+     *           [{"1234567890abcd": "markdown"}, "# Hello", "<p>Hello</p>"]
+     *           [{"1234567890abcd": "markdown", "response": "html"}, "![](a.png)", "<img src=\"b.png\">"]
+     */
+    public function testEntryWithOwnFieldNeverGetsTheTextOfAnotherField(
+        array $formats,
+        string $message,
+        string $reply
+    ): void {
+        $_POST = ['format' => $formats, '1234567890abcd' => $message, 'response' => $reply];
+        $processor = new MarkdownPostProcessor();
+        $processor->preProcess();
+
+        $this->process([
+            new FakeThreadEntry(1, 'M', $_POST['1234567890abcd']),
+            new FakeThreadEntry(2, 'R', $reply),
+        ], $processor);
+
+        self::assertSame([1 => ['body' => $message, 'format' => 'markdown']], FakeDatabase::$updates);
     }
 
     /**
@@ -279,6 +301,7 @@ final class ThreadEntryHandlerTest extends TestCase
         $this->process([
             new FakeThreadEntry(1, 'R', 'reply'),
             new FakeThreadEntry(2, 'N', 'note'),
+            new FakeThreadEntry(3, 'M', 'message'),
         ], null, new \MarkdownDetector());
 
         self::assertSame($expected, FakeDatabase::$updates);
@@ -298,6 +321,10 @@ final class ThreadEntryHandlerTest extends TestCase
             ],
             'only another field contains Markdown' => [
                 ['format' => ['response' => 'html'], 'response' => $markdown, 'note' => 'note'],
+                [],
+            ],
+            'message copied by osTicket from a field with a format' => [
+                ['format' => ['1234567890abcd' => 'html'], '1234567890abcd' => $markdown, 'message' => $markdown],
                 [],
             ],
             'no Markdown in the field without a format' => [
