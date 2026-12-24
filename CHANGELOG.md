@@ -8,6 +8,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Nothing yet
+
+### Changed
+- Nothing yet
+
+### Deprecated
+- Nothing yet
+
+### Removed
+- Nothing yet
+
+### Fixed
+- Nothing yet
+
+### Security
+- Nothing yet
+
+## [3.0.0] - 2026-12-24
+
+### Added
 - "Edit" and "Edit and Resend" show the Markdown source of an entry in the Markdown editor. So far, they showed it in a plain text field
 - The Markdown source of deleted entries is removed by osTicket's cron job
 - The client form for new tickets (`open.php`) offers the Markdown editor. Visitors who are not signed in have no preview, because it requires a login; if they switch from Markdown to HTML, their text is not rendered
@@ -44,9 +64,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Plain-text API messages with the format `html` stay text, and HTML API messages with the format `markdown` stay HTML; so far only the format of the stored entry was changed
 - API messages over 65,535 bytes stay text
 
-### Deprecated
-- Nothing yet
-
 ### Removed
 - Code without a use, such as the class `TicketFormatHandler` and the interfaces in `src/Format/`; nothing changes for users
 
@@ -70,9 +87,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - All texts of the editor are translated into the user's language, so far some were always English and others always German; the German translation is complete
 - The German translation is also used with osTicket's language pack `de`; it was only found for the locale `de_DE`. If PHP uses APCu, restart PHP or clear its cache after the update, because osTicket keeps translations there
 - The Plugin Update Checker plugin finds new versions of this plugin; so far the link in `plugin.php` pointed to a repository that does not exist. Versions up to 2.3.0 do not report this update, so install it manually
-
-### Security
-- Nothing yet
 
 ## [2.3.0] - 2026-12-23
 
@@ -219,6 +233,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [2.1.0]: https://github.com/markus-michalski/osticket-markdown-support/releases/tag/v2.1.0
 [2.2.0]: https://github.com/markus-michalski/osticket-markdown-support/releases/tag/v2.2.0
 [2.2.1]: https://github.com/markus-michalski/osticket-markdown-support/releases/tag/v2.2.1
-[Unreleased]: https://github.com/markus-michalski/osticket-markdown-support/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/markus-michalski/osticket-markdown-support/compare/v3.0.0...HEAD
 [2.2.2]: https://github.com/markus-michalski/osticket-markdown-support/releases/tag/v2.2.2
 [2.3.0]: https://github.com/markus-michalski/osticket-markdown-support/releases/tag/v2.3.0
+[3.0.0]: https://github.com/markus-michalski/osticket-markdown-support/releases/tag/v3.0.0
