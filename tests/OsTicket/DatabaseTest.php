@@ -115,6 +115,21 @@ final class DatabaseTest extends TestCase
         self::assertFalse($this->sources->hasUnmigratedEntries());
     }
 
+    /**
+     * The database would replace the character or cut the text off
+     */
+    public function testEntitiesOfUnsupportedCharactersDoNotDamageTheText(): void
+    {
+        self::addEntry(1, 'a&#128512; **b**', 'markdown');
+
+        self::assertTrue($this->migrate());
+
+        self::assertSame(
+            [['body' => '<p>a <strong>b</strong></p>']],
+            self::select('SELECT body FROM support_thread_entry')
+        );
+    }
+
     public function testLockOfAnotherConnectionIsRespected(): void
     {
         self::addEntry(1, 'a', 'markdown');

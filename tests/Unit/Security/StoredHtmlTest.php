@@ -114,13 +114,63 @@ final class StoredHtmlTest extends TestCase
             'in angle brackets' => ["`<$url>`", $url, "<$url>"],
             'entity at the end' => ['`https://e.org/?a&alpha;`', 'https://e.org/?a&alpha', 'https://e.org/?a&alpha;'],
             'separator at the end' => ["`$url&`", "$url&", "$url&"],
+            'separator before other text' => ["`$url& x`", "$url&", "$url& x"],
+            'other punctuation at the end' => ["`$url-?`", $url, "$url-?"],
+            'name that needs a semicolon' => [
+                '`https://e.org/?a=1&alpha;=2&b=3`',
+                'https://e.org/?a=1&alpha;=2&b=3',
+                'https://e.org/?a=1&alpha;=2&b=3',
+            ],
+            'file server' => ['`ftp://e.org/?a=1&reg=2`', 'ftp://e.org/?a=1&reg=2', 'ftp://e.org/?a=1&reg=2'],
             'in a link' => ["[`$url`](https://e.org/b)", 'https://e.org/b', $url],
         ];
     }
 
-    public function testAddressesThatOsTicketRecognizesGetNoLink(): void
+    /**
+     * osTicket links the first one itself and takes the others for text
+     *
+     * @testWith ["`https://e.org/?a=1&b=2`"]
+     *           ["`a@www.e.org/?a=1&reg=2`"]
+     *           ["`xwww.e.org/?a=1&reg=2`"]
+     *           ["`HTTPS://e.org/?a=1&reg=2`"]
+     */
+    public function testOtherAddressesGetNoLink(string $markdown): void
     {
-        self::assertStringNotContainsString('<a', StoredHtml::fromMarkdown('`https://e.org/?a=1&b=2`'));
+        self::assertStringNotContainsString('<a', StoredHtml::fromMarkdown($markdown));
+    }
+
+    public function testOrdinaryLinksAreNotChanged(): void
+    {
+        self::assertSame(
+            '<p><a href="https://www.e.org/a">https://www.e.org/a</a></p>',
+            StoredHtml::fromMarkdown('https://www.e.org/a')
+        );
+    }
+
+    public function testAddressAfterALinkIsComplete(): void
+    {
+        $html = StoredHtml::fromMarkdown('[x](https://e.org/b) `https://e.org/?a=1&reg=2`');
+
+        self::assertStringContainsString('href="https://e.org/?a=1&amp;reg=2"', $html);
+    }
+
+    /**
+     * osTicket's database connection does not support them and would cut the text off
+     *
+     * @testWith ["a&#128512; **b**"]
+     *           ["a&#x1F914; **b**"]
+     *           ["a&Ascr; **b**"]
+     */
+    public function testEntitiesOfUnsupportedCharactersAreRemoved(string $markdown): void
+    {
+        self::assertSame('<p>a <strong>b</strong></p>', StoredHtml::fromMarkdown($markdown));
+    }
+
+    public function testRemovedCharactersDoNotCreateAnEntity(): void
+    {
+        $this->testContentSurvivesRepeatedFiltering('a &&#128512;copy; b', 'a &copy; b');
+        // osTicket removes elements that are empty
+        $this->testContentSurvivesRepeatedFiltering('a &**&#128512;**copy; <**&#128512;**!b>', 'a &copy; <!b>');
     }
 
     /**
@@ -128,6 +178,7 @@ final class StoredHtmlTest extends TestCase
      *
      * @testWith ["[a](https://e.org/?", "&", ")"]
      *           ["`www.", "-", "`"]
+     *           ["`https://e.org/?&reg", "-", "x`"]
      *           ["`https://e.org/?&reg", ";", "`"]
      *           ["`", "www.", "`"]
      */
@@ -139,9 +190,15 @@ final class StoredHtmlTest extends TestCase
             require $bootstrap;
             ob_end_clean();
             $markdown = $start . str_repeat($repeated, intdiv(60000, strlen($repeated))) . $end;
-            $time = microtime(true);
+            // Time of the processor, so other processes do not matter
+            $seconds = static function (): float {
+                $usage = getrusage();
+                return $usage['ru_utime.tv_sec'] + $usage['ru_stime.tv_sec']
+                    + ($usage['ru_utime.tv_usec'] + $usage['ru_stime.tv_usec']) / 1e6;
+            };
+            $start = $seconds();
             $html = \MarkdownSupport\Format\StoredHtml::fromMarkdown($markdown);
-            echo $html === '' ? 'empty' : 'seconds: ' . (microtime(true) - $time);
+            echo $html === '' ? 'empty' : 'seconds: ' . ($seconds() - $start);
             PHP;
         $bootstrap = \PHPUnit\TextUI\Configuration\Registry::get()->bootstrap();
         $command = [PHP_BINARY, '-d', 'pcre.jit=0', '-r', $code, '--', $bootstrap, $start, $repeated, $end];
