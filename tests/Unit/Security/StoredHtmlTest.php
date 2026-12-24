@@ -57,6 +57,13 @@ final class StoredHtmlTest extends TestCase
                 'a `&#60b` `&#x3Ci` `&#38lt;` &#60;u',
                 'a &#60b &#x3Ci &#38lt; <u',
             ],
+            // Older versions of libxml leave the "&#" out, which would create a tag
+            'incomplete numeric entity' => ['`<&#b>` &lt;&#x &##', '<&#b> <&#x &##'],
+            // Decoded by HTML5 parsers, like the one of libxml 2.15
+            'named entities without a semicolon' => [
+                '`&ltscript&gt` &amp;ltb &copy2026 `&notit; &AMPlt;`',
+                '&ltscript&gt &ltb &copy2026 &notit; &AMPlt;',
+            ],
             'raw HTML' => ['a <script>alert(1)</script>', 'a <script>alert(1)</script>'],
             'comparison' => ['a < b && c > d', 'a < b && c > d'],
             'plain ampersand' => ['AT&T & more', 'AT&T & more'],
@@ -102,14 +109,24 @@ final class StoredHtmlTest extends TestCase
             'numeric entities without a semicolon' => [
                 '![a &#34 onerror=alert(1) style=&#34color:red &#x22 b](https://example.org/a.png)',
             ],
+            'named entities without a semicolon' => ['![a &quot onerror=alert(1) b](https://example.org/a.png)'],
+            'named entities without a semicolon in the title' => [
+                '[a](https://example.org/ "b &quot onmouseover=alert(1) c")',
+            ],
+            'named entities without a semicolon in a link target' => [
+                '[a](https://example.org/?a=1&quot-onmouseover=&quot/alert(1))',
+            ],
             'numeric entity in a link target' => ['[a](https://example.org/?a=&#34onmouseover=&#x22alert(1))'],
             'link target' => ['[a](https://example.org/?a=&quot;onmouseover=&quot;alert(1))'],
         ];
     }
 
-    public function testParametersOfLinksStayTheSame(): void
+    /**
+     * @testWith ["https://example.org/?a=1&b=2&lt=3&copy;=4"]
+     *           ["https://example.org/?a=1&copy&reg_x=2&not-b=3&region=4&amp"]
+     */
+    public function testParametersOfLinksStayTheSame(string $url): void
     {
-        $url = 'https://example.org/?a=1&b=2&lt=3&copy;=4';
         $html = StoredHtml::fromMarkdown('[a](' . $url . ')');
 
         $href = self::parse($html)->getElementsByTagName('a')->item(0)->getAttribute('href');
@@ -138,7 +155,15 @@ final class StoredHtmlTest extends TestCase
                 " alt=\"&amp;\u{2060}quot; &amp;\u{2060}#34\"",
             ],
             'image address' => ['![a](https://e.org/?a="<b>)', ' src="https://e.org/?a=%22%3Cb%3E"'],
-            'link address' => ['[a](https://e.org/?a="<b>&lt;)', ' href="https://e.org/?a=%22%3Cb%3E&amp;lt%3B"'],
+            'link address' => ['[a](https://e.org/?a="<b>&lt;)', ' href="https://e.org/?a=%22%3Cb%3E&amp;%6ct;"'],
+            'parameters with the name of an entity' => [
+                '[a](https://e.org/?a=1&lt=2&region=3)',
+                ' href="https://e.org/?a=1&amp;lt=2&amp;region=3"',
+            ],
+            'named entity without a semicolon' => [
+                '![&quot b](https://e.org/a.png)',
+                " alt=\"&amp;\u{2060}quot b\"",
+            ],
             'numeric entity in an address' => ['[a](https://e.org/?a=1&#34b)', ' href="https://e.org/?a=1#34b"'],
             'fragment after an empty parameter' => ['[a](https://e.org/?a=1&#top)', ' href="https://e.org/?a=1#top"'],
         ];

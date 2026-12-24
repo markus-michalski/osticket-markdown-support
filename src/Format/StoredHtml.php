@@ -21,8 +21,17 @@ final class StoredHtml
 
     private const TAG_OR_TEXT = '~(<[a-z/](?:[^<>"]++|"[^"]*+")*+>)|[^<]++|<~i';
     private const ATTRIBUTE = '~(\s([\w-]++)=")([^"]*+)"~';
-    /** Browsers and osTicket also decode numeric entities without a semicolon */
-    private const ENTITY = '~&(?=#\d|#x[0-9a-f]|\w++;)~i';
+    /** HTML5 parsers, like the one of libxml 2.15, decode these names without a semicolon as well */
+    private const LEGACY_NAME = '(?:[aeiouy]acute|[aeiou]circ|[aeiou]grave|[aeiouy]uml|[ano]tilde|acute|aelig|amp'
+        . '|aring|brvbar|c?cedil|cent|copy|curren|deg|divide|eth|frac(?:12|14|34)|gt|iexcl|iquest|laquo|lt|macr'
+        . '|micro|middot|nbsp|not|ord[fm]|oslash|para|plusmn|pound|quot|raquo|reg|sect|shy|sup[123]|szlig|thorn'
+        . '|times|uml|yen)';
+    /** Numeric entities are also decoded without a semicolon, and older versions of libxml remove a single "&#" */
+    private const ENTITY_START = '(?=#|\w++;|' . self::LEGACY_NAME . ')';
+    private const ENTITY = '~&' . self::ENTITY_START . '~i';
+    private const ENCODED_ENTITY = '~&amp;' . self::ENTITY_START . '~i';
+    /** In attributes, a name without a semicolon is no entity if "=", a letter or a digit follows */
+    private const ENTITY_IN_ADDRESS = '~&(?=\w++;|' . self::LEGACY_NAME . '(?![=a-z0-9]))(\w)~i';
     /**
      * Before 1.18.5, osTicket also replaces these references outside of images. It creates them
      * from each src="file.php?key=...", also in the text.
@@ -37,7 +46,7 @@ final class StoredHtml
     public static function fromMarkdown(string $markdown): string
     {
         // CRITICAL: the two layers of XSS prevention, like in MarkdownThreadEntryBody
-        $html = MarkdownRenderer::render(MarkdownSources::removeUnsupported($markdown));
+        $html = self::encodeAddresses(MarkdownRenderer::render(MarkdownSources::removeUnsupported($markdown)));
         $html = \Format::safe_html(\Format::localizeInlineImages($html), ['decode' => false]);
 
         // The result has to be what osTicket itself would save
@@ -65,6 +74,31 @@ final class StoredHtml
         return strlen($text) <= self::MAX_BYTES;
     }
 
+    /**
+     * osTicket's filter cuts addresses off at a "<", which libxml 2.15 does not escape there
+     */
+    private static function encodeAddresses(string $html): string
+    {
+        $encoded = preg_replace_callback(self::TAG_OR_TEXT, static function (array $match): string {
+            return !isset($match[1]) ? $match[0] : (string) preg_replace_callback(
+                self::ATTRIBUTE,
+                static function (array $attribute): string {
+                    return self::isAddress($attribute[2])
+                        ? strtr($attribute[0], ['&quot;' => '%22', '&lt;' => '%3C', '&gt;' => '%3E'])
+                        : $attribute[0];
+                },
+                $match[1]
+            );
+        }, $html);
+
+        return $encoded ?? $html;
+    }
+
+    private static function isAddress(string $attribute): bool
+    {
+        return in_array(strtolower($attribute), ['href', 'src'], true);
+    }
+
     private static function protect(string $html): string
     {
         $protected = preg_replace_callback(self::TAG_OR_TEXT, static function (array $match): string {
@@ -79,7 +113,7 @@ final class StoredHtml
         $text = htmlspecialchars(self::decode($text), ENT_NOQUOTES, 'UTF-8');
 
         return (string) preg_replace(
-            ['~&lt;(?=[a-z/!?])~i', '~&amp;(?=#\d|#x[0-9a-f]|\w++;)~i', self::FILE_REFERENCE, '~src="~'],
+            ['~&lt;(?=[a-z/!?])~i', self::ENCODED_ENTITY, self::FILE_REFERENCE, '~src="~'],
             ['<span>&lt;</span>', '<span>&amp;</span>', '<span>cid:</span>', 'src=<span>"</span>'],
             $text
         );
@@ -92,10 +126,14 @@ final class StoredHtml
     {
         return (string) preg_replace_callback(self::ATTRIBUTE, static function (array $match): string {
             $value = self::decode($match[3]);
-            if (in_array(strtolower($match[2]), ['href', 'src'], true)) {
+            if (self::isAddress($match[2])) {
                 $value = strtr($value, ['"' => '%22', '<' => '%3C', '>' => '%3E']);
                 // An "&" before the fragment separates nothing
-                $value = preg_replace(['~&++(?=#)~', '~(&\w++);~'], ['', '$1%3B'], $value);
+                $value = (string) preg_replace('~&++(?=#)~', '', $value);
+                // The same parameter for the server, but no entity
+                $value = preg_replace_callback(self::ENTITY_IN_ADDRESS, static function (array $entity): string {
+                    return '&%' . bin2hex($entity[1]);
+                }, $value);
             } else {
                 $value = strtr($value, ['"' => "''", '<' => '‹', '>' => '›']);
                 // An invisible character that does not allow a line break
