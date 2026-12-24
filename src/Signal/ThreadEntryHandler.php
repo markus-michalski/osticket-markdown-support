@@ -29,8 +29,8 @@ final class ThreadEntryHandler
     /** Short format names that the API Endpoints plugin accepts */
     private const API_FORMAT_ALIASES = ['md' => 'markdown', 'plain' => 'text', 'txt' => 'text'];
 
-    /** An HTML tag, but not an autolink such as <https://example.com> */
-    private const HTML_TAG = '~</?[a-z][a-z0-9]*(?=[\s/>])[^<>]*>~i';
+    /** Start of a tag in stored HTML, where osTicket has escaped every other "<" */
+    private const HTML_TAG = '~<[a-z]~i';
 
     private ConfigCache $configCache;
     /** @var object|null Markdown detector with hasMarkdownSyntax() method */

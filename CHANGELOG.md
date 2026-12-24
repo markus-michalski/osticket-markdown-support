@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nothing yet
 
 ### Changed
-- Nothing yet
+- Auto-convert skips texts that are sent without a format and saved as HTML if they contain HTML tags, for example from other plugins. Send the format `markdown` to convert them. Text messages from the API are still detected (#43)
 
 ### Deprecated
 - Nothing yet

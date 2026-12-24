@@ -414,11 +414,16 @@ final class ThreadEntryHandlerTest extends TestCase
 
     /**
      * The script that sends the format may not be loaded
+     *
+     * @testWith ["<p>Das ist <strong>x</strong> **fett**</p>"]
+     *           ["<h2>Titel</h2> **fett**"]
+     *           ["**fett**<br />x"]
+     *           ["<P>**fett**</P>"]
      */
-    public function testEntryFromTheOsTicketEditorIsNotConverted(): void
+    public function testEntryFromTheOsTicketEditorIsNotConverted(string $html): void
     {
         ConfigCache::getInstance()->set('auto_convert_to_markdown', true);
-        $_POST = ['response' => '<p>Das ist <strong>x</strong> **fett**</p>'];
+        $_POST = ['response' => $html];
 
         $this->process([new FakeThreadEntry(1, 'R', $_POST['response'])], null, new \MarkdownDetector());
 
@@ -428,8 +433,7 @@ final class ThreadEntryHandlerTest extends TestCase
 
     /**
      * @testWith ["**a** and b", "html"]
-     *           ["**a** <https://example.com> <jane@example.com>", "html"]
-     *           ["**a** and 1 < 2 > 0", "html"]
+     *           ["**a** and 1 &lt; 2 &gt; 0", "html"]
      *           ["**a** `<b>x</b>`", "text"]
      */
     public function testMarkdownWithoutHtmlOfAnEditorIsDetected(string $markdown, string $format): void

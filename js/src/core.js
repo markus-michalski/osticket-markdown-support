@@ -91,7 +91,7 @@ export class MarkdownEditor {
             }
         } else {
             debugLog('Keeping Redactor (HTML format)', 'DEBUG');
-            if (this.options.compact || this.usesRedactor()) this.ensureFormatField();
+            if (this.usesRedactor()) this.ensureFormatField();
         }
 
         if (this.options.allowFormatSwitch) {

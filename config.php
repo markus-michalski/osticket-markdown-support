@@ -88,7 +88,7 @@ class MarkdownConfig extends PluginConfig
                 'id' => 'auto_convert_to_markdown',
                 'label' => $__('Auto-Convert Markdown Syntax'),
                 'configuration' => array(
-                    'desc' => $__('Automatically detect and convert Markdown syntax (e.g., # Heading, **bold**) to Markdown format when creating thread entries. This helps ensure proper rendering even if user forgets to select Markdown format.')
+                    'desc' => $__('Automatically detect and convert Markdown syntax (e.g., # Heading, **bold**) in texts that are sent without a format, for example over the API. Texts from the HTML editor stay unchanged.')
                 ),
                 'default' => false, // Disabled by default for safety
                 // osTicket only shows errors of the field, not those of pre_save()

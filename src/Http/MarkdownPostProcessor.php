@@ -74,7 +74,7 @@ final class MarkdownPostProcessor
         });
 
         foreach (SubmittedFormats::getFields() as $field) {
-            if (empty($_POST[$field]) && SubmittedFormats::ofField($field) === 'html') {
+            if (empty($_POST[$field])) {
                 SubmittedFormats::drop($field);
             }
         }
