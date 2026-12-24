@@ -59,6 +59,7 @@ final class StoredHtmlTest extends TestCase
             ],
             // Older versions of libxml leave the "&#" out, which would create a tag
             'incomplete numeric entity' => ['`<&#b>` &lt;&#x &##', '<&#b> <&#x &##'],
+            'names that need a semicolon' => ['`&alpha; &hellip;`', '&alpha; &hellip;'],
             // Decoded by HTML5 parsers, like the one of libxml 2.15
             'named entities without a semicolon' => [
                 '`&ltscript&gt` &amp;ltb &copy2026 `&notit; &AMPlt;`',
@@ -68,6 +69,88 @@ final class StoredHtmlTest extends TestCase
             'comparison' => ['a < b && c > d', 'a < b && c > d'],
             'plain ampersand' => ['AT&T & more', 'AT&T & more'],
         ];
+    }
+
+    public function testAllNamesWithoutASemicolonStayTheSame(): void
+    {
+        $names = ['AMP', 'LT', 'GT', 'QUOT', 'COPY', 'REG'];
+        foreach (get_html_translation_table(HTML_ENTITIES, ENT_COMPAT | ENT_HTML401, 'UTF-8') as $character => $entity) {
+            if (strlen($character) === 1 || mb_ord($character, 'UTF-8') <= 0xFF) {
+                $names[] = trim($entity, '&;');
+            }
+        }
+        self::assertCount(106, $names); // As in the HTML standard
+
+        $text = '&' . implode(' &', $names);
+        $this->testContentSurvivesRepeatedFiltering('`' . $text . '`', $text);
+    }
+
+    /**
+     * osTicket creates links for addresses in the text, but only up to the next element
+     *
+     * @dataProvider addressInTextProvider
+     */
+    public function testAddressesInTheTextAreComplete(string $markdown, string $address, string $visibleText): void
+    {
+        $html = StoredHtml::fromMarkdown($markdown);
+        $links = self::parse($html)->getElementsByTagName('a');
+
+        self::assertSame(1, $links->length);
+        self::assertSame($address, rawurldecode($links->item(0)->getAttribute('href')));
+        $this->testContentSurvivesRepeatedFiltering($markdown, $visibleText);
+    }
+
+    /**
+     * @return array<string, array{string, string, string}>
+     */
+    public static function addressInTextProvider(): array
+    {
+        $url = 'https://e.org/api?a=1&currency=EUR&timestamp=5';
+
+        return [
+            'code block' => ["```\ncurl $url -v\n```", $url, "curl $url -v"],
+            'inline code' => ["`GET $url.`", $url, "GET $url."],
+            'without a scheme' => ['see www.e.org/x?a=1&param=2 ok', 'http://www.e.org/x?a=1&param=2', 'see www.e.org/x?a=1&param=2 ok'],
+            'in angle brackets' => ["`<$url>`", $url, "<$url>"],
+            'entity at the end' => ['`https://e.org/?a&alpha;`', 'https://e.org/?a&alpha', 'https://e.org/?a&alpha;'],
+            'separator at the end' => ["`$url&`", "$url&", "$url&"],
+            'in a link' => ["[`$url`](https://e.org/b)", 'https://e.org/b', $url],
+        ];
+    }
+
+    public function testAddressesThatOsTicketRecognizesGetNoLink(): void
+    {
+        self::assertStringNotContainsString('<a', StoredHtml::fromMarkdown('`https://e.org/?a=1&b=2`'));
+    }
+
+    /**
+     * PHP keeps compiled patterns, so only a new process runs them without JIT
+     *
+     * @testWith ["[a](https://e.org/?", "&", ")"]
+     *           ["`www.", "-", "`"]
+     *           ["`https://e.org/?&reg", ";", "`"]
+     *           ["`", "www.", "`"]
+     */
+    public function testLongTextIsFast(string $start, string $repeated, string $end): void
+    {
+        $code = <<<'PHP'
+            [, $bootstrap, $start, $repeated, $end] = $argv;
+            ob_start();
+            require $bootstrap;
+            ob_end_clean();
+            $markdown = $start . str_repeat($repeated, intdiv(60000, strlen($repeated))) . $end;
+            $time = microtime(true);
+            $html = \MarkdownSupport\Format\StoredHtml::fromMarkdown($markdown);
+            echo $html === '' ? 'empty' : 'seconds: ' . (microtime(true) - $time);
+            PHP;
+        $bootstrap = \PHPUnit\TextUI\Configuration\Registry::get()->bootstrap();
+        $command = [PHP_BINARY, '-d', 'pcre.jit=0', '-r', $code, '--', $bootstrap, $start, $repeated, $end];
+        $process = proc_open($command, [1 => ['pipe', 'w']], $pipes);
+        $output = (string) stream_get_contents($pipes[1]);
+        proc_close($process);
+
+        self::assertMatchesRegularExpression('/^seconds: [\d.E-]+$/', $output);
+        self::assertLessThan(0.3, (float) substr($output, 9));
     }
 
     public function testOrdinaryTextIsNotChanged(): void
@@ -123,6 +206,8 @@ final class StoredHtmlTest extends TestCase
 
     /**
      * @testWith ["https://example.org/?a=1&b=2&lt=3&copy;=4"]
+     *           ["https://example.org/?a=1&alpha;=2"]
+     *           ["https://example.org/?a=1&COPY"]
      *           ["https://example.org/?a=1&copy&reg_x=2&not-b=3&region=4&amp"]
      */
     public function testParametersOfLinksStayTheSame(string $url): void
@@ -164,6 +249,8 @@ final class StoredHtmlTest extends TestCase
                 '![&quot b](https://e.org/a.png)',
                 " alt=\"&amp;\u{2060}quot b\"",
             ],
+            'name that needs a semicolon' => ['![&alpha;b](https://e.org/a.png)', " alt=\"&amp;\u{2060}alpha;b\""],
+            'upper case name' => ['![&LT b](https://e.org/a.png)', " alt=\"&amp;\u{2060}LT b\""],
             'numeric entity in an address' => ['[a](https://e.org/?a=1&#34b)', ' href="https://e.org/?a=1#34b"'],
             'fragment after an empty parameter' => ['[a](https://e.org/?a=1&#top)', ' href="https://e.org/?a=1#top"'],
         ];

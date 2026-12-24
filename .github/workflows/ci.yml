@@ -48,11 +48,14 @@ jobs:
         run: composer test:ci
 
   osticket:
-    name: Tests with osTicket ${{ matrix.osticket.version }}
-    runs-on: ubuntu-latest
+    name: Tests with osTicket ${{ matrix.osticket.version }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
 
     strategy:
+      fail-fast: false
       matrix:
+        # osTicket filters HTML with libxml, whose versions 2.9 and 2.15 give different results
+        os: [ubuntu-24.04, ubuntu-26.04]
         osticket:
           - version: '1.18.0'
             commit: 724de4563e736cdde7c2e2dabe839b232eb5438f
@@ -91,6 +94,9 @@ jobs:
 
       - name: Install Composer Dependencies
         run: composer install --prefer-dist --no-progress
+
+      - name: Show libxml Version
+        run: php -r 'echo LIBXML_DOTTED_VERSION, PHP_EOL;'
 
       - name: Run Tests with osTicket's HTML Filter and Database Functions
         env:

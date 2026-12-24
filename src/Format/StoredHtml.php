@@ -38,6 +38,10 @@ final class StoredHtml
      */
     private const FILE_REFERENCE = '~\bcid:(?=[\w.-]{32})~i';
 
+    /** What osTicket takes for an address in the text, here with protected characters */
+    private const ADDRESS_IN_TEXT = '#(?:(?:https?|ftps?)://|(?<![\w/.@-])www\.)[-+~%/.\w]'
+        . '(?:[-?\#+=;%@.\w\[\]/~]++|&amp;|<span>&amp;</span>)*+#i';
+
     /**
      * HTML for a new entry, osTicket attaches the uploaded images when it saves it
      *
@@ -46,7 +50,7 @@ final class StoredHtml
     public static function fromMarkdown(string $markdown): string
     {
         // CRITICAL: the two layers of XSS prevention, like in MarkdownThreadEntryBody
-        $html = self::encodeAddresses(MarkdownRenderer::render(MarkdownSources::removeUnsupported($markdown)));
+        $html = MarkdownRenderer::render(MarkdownSources::removeUnsupported($markdown));
         $html = \Format::safe_html(\Format::localizeInlineImages($html), ['decode' => false]);
 
         // The result has to be what osTicket itself would save
@@ -74,26 +78,6 @@ final class StoredHtml
         return strlen($text) <= self::MAX_BYTES;
     }
 
-    /**
-     * osTicket's filter cuts addresses off at a "<", which libxml 2.15 does not escape there
-     */
-    private static function encodeAddresses(string $html): string
-    {
-        $encoded = preg_replace_callback(self::TAG_OR_TEXT, static function (array $match): string {
-            return !isset($match[1]) ? $match[0] : (string) preg_replace_callback(
-                self::ATTRIBUTE,
-                static function (array $attribute): string {
-                    return self::isAddress($attribute[2])
-                        ? strtr($attribute[0], ['&quot;' => '%22', '&lt;' => '%3C', '&gt;' => '%3E'])
-                        : $attribute[0];
-                },
-                $match[1]
-            );
-        }, $html);
-
-        return $encoded ?? $html;
-    }
-
     private static function isAddress(string $attribute): bool
     {
         return in_array(strtolower($attribute), ['href', 'src'], true);
@@ -101,8 +85,18 @@ final class StoredHtml
 
     private static function protect(string $html): string
     {
-        $protected = preg_replace_callback(self::TAG_OR_TEXT, static function (array $match): string {
-            return isset($match[1]) ? self::protectAttributes($match[1]) : self::protectText($match[0]);
+        $isInLink = false;
+        $protected = preg_replace_callback(self::TAG_OR_TEXT, static function (array $match) use (&$isInLink): string {
+            if (!isset($match[1])) {
+                $text = self::protectText($match[0]);
+
+                return $isInLink ? $text : self::linkAddresses($text);
+            }
+            if (preg_match('~^<(/?)a\b~i', $match[1], $tag)) {
+                $isInLink = $tag[1] === '';
+            }
+
+            return self::protectAttributes($match[1]);
         }, $html);
 
         return $protected ?? $html;
@@ -120,6 +114,27 @@ final class StoredHtml
     }
 
     /**
+     * osTicket creates the links for addresses in the text itself, but only up to the next element
+     */
+    private static function linkAddresses(string $html): string
+    {
+        $linked = preg_replace_callback(self::ADDRESS_IN_TEXT, static function (array $match): string {
+            if (strpos($match[0], '<') === false) {
+                return $match[0];
+            }
+
+            // Like osTicket, without punctuation at the end
+            preg_match('~(?:(?<!&amp);|[.?:-])*+$~D', $match[0], $end);
+            $text = substr($match[0], 0, strlen($match[0]) - strlen($end[0]));
+            $address = (stripos($text, 'www.') === 0 ? 'http://' : '') . strip_tags($text);
+
+            return self::protectAttributes('<a href="' . $address . '">') . $text . '</a>' . $end[0];
+        }, $html);
+
+        return $linked ?? $html;
+    }
+
+    /**
      * Attributes cannot contain elements, so the characters are replaced
      */
     private static function protectAttributes(string $tag): string
@@ -129,7 +144,7 @@ final class StoredHtml
             if (self::isAddress($match[2])) {
                 $value = strtr($value, ['"' => '%22', '<' => '%3C', '>' => '%3E']);
                 // An "&" before the fragment separates nothing
-                $value = (string) preg_replace('~&++(?=#)~', '', $value);
+                $value = (string) preg_replace('~(?<!&)&++(?=#)~', '', $value);
                 // The same parameter for the server, but no entity
                 $value = preg_replace_callback(self::ENTITY_IN_ADDRESS, static function (array $entity): string {
                     return '&%' . bin2hex($entity[1]);
