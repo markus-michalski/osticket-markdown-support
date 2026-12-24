@@ -271,10 +271,15 @@ final class MarkdownPostProcessorTest extends TestCase
         );
     }
 
-    public function testFormatOfEmptyFieldIsDropped(): void
+    /**
+     * @testWith ["html"]
+     *           ["text"]
+     *           ["markdown"]
+     */
+    public function testFormatOfEmptyFieldIsDropped(string $format): void
     {
         $_SERVER['REQUEST_METHOD'] = 'POST';
-        $_POST = ['format' => ['response' => 'markdown', 'note' => 'markdown'], 'response' => '**a**', 'note' => ''];
+        $_POST = ['format' => ['response' => 'markdown', 'note' => $format], 'response' => '**a**', 'note' => ''];
 
         $this->processor->preProcess();
 

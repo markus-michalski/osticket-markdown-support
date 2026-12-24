@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace MarkdownSupport\Tests\OsTicket;
 
+use MarkdownSupport\Config\ConfigCache;
+use MarkdownSupport\Signal\ThreadEntryHandler;
 use MarkdownSupport\Storage\EntryMigration;
 use MarkdownSupport\Storage\EntryStorage;
 use MarkdownSupport\Storage\MarkdownSources;
+use MarkdownSupport\Tests\Support\FakeThreadEntry;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -49,6 +52,8 @@ final class DatabaseTest extends TestCase
     protected function tearDown(): void
     {
         unset($_SERVER['REQUEST_METHOD']);
+        $_POST = [];
+        ConfigCache::resetInstance();
     }
 
     public function testSourceIsSavedReplacedAndFound(): void
@@ -127,6 +132,34 @@ final class DatabaseTest extends TestCase
         self::assertSame(
             [['body' => '<p>a <strong>b</strong></p>']],
             self::select('SELECT body FROM support_thread_entry')
+        );
+    }
+
+    /**
+     * Auto-convert decides by the text that osTicket's filter leaves
+     *
+     * @testWith ["**a** and b", true]
+     *           ["## a\n\n**b** 1 < 2 > 0", true]
+     *           ["<p>Das ist <strong>x</strong> **fett**</p>", false]
+     *           ["<h2>a</h2> **b**", false]
+     *           ["**a**<br>b", false]
+     *           ["**a** `<div>`", false]
+     */
+    public function testMarkdownIsDetectedUnlessTheStoredTextContainsTags(string $text, bool $isConverted): void
+    {
+        $stored = \Format::sanitize(\Format::editor_spacing($text), false, false);
+        self::addEntry(1, $stored, 'html');
+        $this->sources->createTable();
+        ConfigCache::getInstance()->set('auto_convert_to_markdown', true);
+        $_POST = ['response' => $text];
+
+        (new ThreadEntryHandler(ConfigCache::getInstance(), new \MarkdownDetector()))
+            ->onThreadEntryCreated(new FakeThreadEntry(1, 'R', $stored));
+
+        self::assertSame($isConverted ? $stored : null, $this->sources->find(1));
+        self::assertSame(
+            !$isConverted,
+            self::select('SELECT body FROM support_thread_entry') === [['body' => $stored]]
         );
     }
 

@@ -29,6 +29,9 @@ final class ThreadEntryHandler
     /** Short format names that the API Endpoints plugin accepts */
     private const API_FORMAT_ALIASES = ['md' => 'markdown', 'plain' => 'text', 'txt' => 'text'];
 
+    /** Start of a tag in stored HTML, where osTicket has escaped every other "<" */
+    private const HTML_TAG = '~<[a-z]~i';
+
     private ConfigCache $configCache;
     /** @var object|null Markdown detector with hasMarkdownSyntax() method */
     private ?object $detector;
@@ -292,6 +295,11 @@ final class ThreadEntryHandler
     private function autoConvertToMarkdown(object $entry): void
     {
         if ($this->detector === null || !$this->configCache->get('auto_convert_to_markdown', false)) {
+            return;
+        }
+
+        // Text of the osTicket editor or a system note
+        if ($this->getEntryFormat($entry) === 'html' && preg_match(self::HTML_TAG, $this->getEntryBody($entry)) === 1) {
             return;
         }
 

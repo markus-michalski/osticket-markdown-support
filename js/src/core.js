@@ -91,7 +91,7 @@ export class MarkdownEditor {
             }
         } else {
             debugLog('Keeping Redactor (HTML format)', 'DEBUG');
-            if (this.options.compact) this.ensureFormatField();
+            if (this.usesRedactor()) this.ensureFormatField();
         }
 
         if (this.options.allowFormatSwitch) {
@@ -200,6 +200,18 @@ export class MarkdownEditor {
      */
     hasHtmlContent() {
         return this.textarea.hasClass('richtext') && this.textarea.val().trim() !== '';
+    }
+
+    /**
+     * Whether osTicket opens its HTML editor for this field
+     *
+     * Fields with the class "ifhtml" always have the class "richtext", but
+     * osTicket opens the editor for them only if rich text is enabled.
+     */
+    usesRedactor() {
+        if (!this.textarea.hasClass('richtext')) return false;
+
+        return !this.textarea.hasClass('ifhtml') || window.osTicketMarkdownConfig?.compactEditors !== false;
     }
 
     convertContentToMarkdown() {

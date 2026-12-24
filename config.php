@@ -88,9 +88,17 @@ class MarkdownConfig extends PluginConfig
                 'id' => 'auto_convert_to_markdown',
                 'label' => $__('Auto-Convert Markdown Syntax'),
                 'configuration' => array(
-                    'desc' => $__('Automatically detect and convert Markdown syntax (e.g., # Heading, **bold**) to Markdown format when creating thread entries. This helps ensure proper rendering even if user forgets to select Markdown format.')
+                    'desc' => $__('Automatically detect and convert Markdown syntax (e.g., # Heading, **bold**) in texts that are sent without a format, for example over the API. Texts from the HTML editor stay unchanged.')
                 ),
-                'default' => false // Disabled by default for safety
+                'default' => false, // Disabled by default for safety
+                // osTicket only shows errors of the field, not those of pre_save()
+                'validators' => static function ($field, $value) {
+                    $enabled = $field->getForm()->getField('enabled')->getClean();
+                    $error = self::getAutoConvertError($value, $enabled);
+                    if ($error !== null) {
+                        $field->addError($error);
+                    }
+                }
             )),
 
             // Enable Markdown toolbar buttons
@@ -227,12 +235,27 @@ class MarkdownConfig extends PluginConfig
             ? $config['enabled']
             : $this->get('enabled');
 
-        if ($auto_convert && !$enabled) {
-            list($__) = self::translate();
-            $errors['auto_convert_to_markdown'] = $__('Auto-convert requires Markdown Support to be enabled');
+        $error = self::getAutoConvertError($auto_convert, $enabled);
+        if ($error !== null) {
+            $errors['auto_convert_to_markdown'] = $error;
             return false;
         }
 
         return true;
+    }
+
+    /**
+     * @param mixed $autoConvert Value of the option auto_convert_to_markdown
+     * @param mixed $enabled Value of the option enabled
+     * @return string|null Translated message, null if the combination is valid
+     */
+    private static function getAutoConvertError($autoConvert, $enabled)
+    {
+        if (!$autoConvert || $enabled) {
+            return null;
+        }
+
+        list($__) = self::translate();
+        return $__('Auto-convert requires Markdown Support to be enabled');
     }
 }

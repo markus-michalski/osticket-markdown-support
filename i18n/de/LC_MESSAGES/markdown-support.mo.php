@@ -32,7 +32,7 @@ Plural-Forms: nplurals=2; plural=(n != 1);
 
   // Auto-convert
   'Auto-Convert Markdown Syntax' => 'Markdown-Syntax automatisch konvertieren',
-  'Automatically detect and convert Markdown syntax (e.g., # Heading, **bold**) to Markdown format when creating thread entries. This helps ensure proper rendering even if user forgets to select Markdown format.' => 'Markdown-Syntax automatisch erkennen und konvertieren (z.B. # Überschrift, **fett**) beim Erstellen von Thread-Einträgen. Dies stellt sicher, dass die Darstellung korrekt ist, auch wenn der Benutzer vergisst, das Markdown-Format auszuwählen.',
+  'Automatically detect and convert Markdown syntax (e.g., # Heading, **bold**) in texts that are sent without a format, for example over the API. Texts from the HTML editor stay unchanged.' => 'Erkennt und konvertiert Markdown-Syntax (z. B. # Überschrift, **fett**) automatisch in Texten, die ohne Format gesendet werden, zum Beispiel über die API. Texte aus dem HTML-Editor bleiben unverändert.',
 
   // Toolbar
   'Show Markdown Toolbar' => 'Markdown-Symbolleiste anzeigen',

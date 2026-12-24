@@ -412,6 +412,54 @@ final class ThreadEntryHandlerTest extends TestCase
         ];
     }
 
+    /**
+     * The script that sends the format may not be loaded
+     *
+     * @testWith ["<p>Das ist <strong>x</strong> **fett**</p>"]
+     *           ["<h2>Titel</h2> **fett**"]
+     *           ["**fett**<br />x"]
+     *           ["<P>**fett**</P>"]
+     */
+    public function testEntryFromTheOsTicketEditorIsNotConverted(string $html): void
+    {
+        ConfigCache::getInstance()->set('auto_convert_to_markdown', true);
+        $_POST = ['response' => $html];
+
+        $this->process([new FakeThreadEntry(1, 'R', $_POST['response'])], null, new \MarkdownDetector());
+
+        self::assertSame([], FakeDatabase::$updates);
+        self::assertSame([], FakeDatabase::$sources);
+    }
+
+    /**
+     * @testWith ["**a** and b", "html"]
+     *           ["**a** and 1 &lt; 2 &gt; 0", "html"]
+     *           ["**a** `<b>x</b>`", "text"]
+     */
+    public function testMarkdownWithoutHtmlOfAnEditorIsDetected(string $markdown, string $format): void
+    {
+        ConfigCache::getInstance()->set('auto_convert_to_markdown', true);
+        $_POST = ['response' => $markdown];
+
+        $this->process([new FakeThreadEntry(1, 'R', $markdown, $format)], null, new \MarkdownDetector());
+
+        self::assertSame([1 => $markdown], FakeDatabase::$sources);
+    }
+
+    public function testSystemNoteWithHtmlIsNotConvertedWithTheMarkdownNote(): void
+    {
+        ConfigCache::getInstance()->set('auto_convert_to_markdown', true);
+        $_POST = ['note' => '**a** and b'];
+
+        $this->process([
+            new FakeThreadEntry(1, 'N', '<strong>Jane</strong> assigned this'),
+            new FakeThreadEntry(2, 'N', $_POST['note']),
+        ], null, new \MarkdownDetector());
+
+        self::assertSame([2 => $_POST['note']], FakeDatabase::$sources);
+        self::assertSame([2], array_keys(FakeDatabase::$updates));
+    }
+
     public function testMarkdownIsNotDetectedWhenAutoConvertIsOff(): void
     {
         ConfigCache::getInstance()->set('auto_convert_to_markdown', false);

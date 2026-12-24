@@ -73,6 +73,12 @@ final class MarkdownPostProcessor
             return !empty($_POST[$field]);
         });
 
+        foreach (SubmittedFormats::getFields() as $field) {
+            if (empty($_POST[$field])) {
+                SubmittedFormats::drop($field);
+            }
+        }
+
         // A single format applies to all fields and changes with the first one
         $fields = array_filter(SubmittedFormats::getFields(), static function (string $field): bool {
             return SubmittedFormats::ofField($field) === 'markdown';

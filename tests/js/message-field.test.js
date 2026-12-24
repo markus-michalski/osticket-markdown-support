@@ -428,3 +428,16 @@ test('the HTML editor is kept after a request when the field was switched to HTM
     $(window.document).trigger('ajaxComplete');
     assert.equal($('.redactor-box').length, 1);
 });
+
+test('the format is sent once after osTicket renders the message field again', async () => {
+    const { $ } = setup(`<form><div id="dynamic-form">${field}</div></form>`, { defaultFormat: 'html' });
+    start($);
+    assert.deepEqual(sent($), ['format[a1b2]=html']);
+
+    $('#dynamic-form').html(field);
+    const editor = start($);
+    assert.deepEqual(sent($), ['format[a1b2]=html']);
+
+    await switchTo(editor, 'markdown');
+    assert.deepEqual(sent($), ['format[a1b2]=markdown']);
+});
