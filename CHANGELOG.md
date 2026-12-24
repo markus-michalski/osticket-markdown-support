@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nothing yet
 
 ### Changed
-- Auto-convert skips texts that are sent without a format and saved as HTML if they contain HTML tags, for example from other plugins. Send the format `markdown` to convert them. Text messages from the API are still detected (#43)
+- Nothing yet
 
 ### Deprecated
 - Nothing yet
@@ -20,11 +20,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nothing yet
 
 ### Fixed
-- The plugin settings now show why **Auto-Convert Markdown Syntax** cannot be saved while **Enable Markdown Support** is off. Before, osTicket only reported that the instance could not be updated (#42)
-- With HTML as default format and auto-convert on, replies and notes from the osTicket editor no longer show HTML tags as text if they contain Markdown characters (#43)
+- Nothing yet
 
 ### Security
 - Nothing yet
+
+## [3.0.1] - 2026-12-24
+
+### Changed
+- Auto-convert skips texts that are sent without a format and saved as HTML if they contain HTML tags, for example from other plugins. Send the format `markdown` to convert them. Text messages from the API are still detected (#43)
+
+### Fixed
+- The plugin settings now show why **Auto-Convert Markdown Syntax** cannot be saved while **Enable Markdown Support** is off. Before, osTicket only reported that the instance could not be updated (#42)
+- With HTML as default format and auto-convert on, replies and notes from the osTicket editor no longer show HTML tags as text if they contain Markdown characters (#43)
 
 ## [3.0.0] - 2026-12-24
 
@@ -234,7 +242,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [2.1.0]: https://github.com/markus-michalski/osticket-markdown-support/releases/tag/v2.1.0
 [2.2.0]: https://github.com/markus-michalski/osticket-markdown-support/releases/tag/v2.2.0
 [2.2.1]: https://github.com/markus-michalski/osticket-markdown-support/releases/tag/v2.2.1
-[Unreleased]: https://github.com/markus-michalski/osticket-markdown-support/compare/v3.0.0...HEAD
+[Unreleased]: https://github.com/markus-michalski/osticket-markdown-support/compare/v3.0.1...HEAD
 [2.2.2]: https://github.com/markus-michalski/osticket-markdown-support/releases/tag/v2.2.2
 [2.3.0]: https://github.com/markus-michalski/osticket-markdown-support/releases/tag/v2.3.0
 [3.0.0]: https://github.com/markus-michalski/osticket-markdown-support/releases/tag/v3.0.0
+[3.0.1]: https://github.com/markus-michalski/osticket-markdown-support/releases/tag/v3.0.1
