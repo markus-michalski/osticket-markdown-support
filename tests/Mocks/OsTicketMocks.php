@@ -203,9 +203,19 @@ if (!class_exists('PluginConfig', false)) {
  */
 class MockForm
 {
+    private $fields;
+
+    public function __construct($fields = [])
+    {
+        $this->fields = $fields;
+        foreach ($fields as $field) {
+            $field->setForm($this);
+        }
+    }
+
     public function getField($name)
     {
-        return new MockFormField();
+        return $this->fields[$name] ?? new MockFormField();
     }
 }
 
@@ -214,9 +224,27 @@ class MockForm
  */
 class MockFormField
 {
+    private $form;
+    private $errors = [];
+
+    public function setForm($form)
+    {
+        $this->form = $form;
+    }
+
+    public function getForm()
+    {
+        return $this->form;
+    }
+
     public function addError($message)
     {
-        // No-op in mock
+        $this->errors[] = $message;
+    }
+
+    public function errors()
+    {
+        return $this->errors;
     }
 }
 
@@ -225,11 +253,25 @@ class MockFormField
  */
 class BooleanField extends MockFormField
 {
+    /** @var bool|null Submitted value */
+    public $value;
+
     private $config;
 
     public function __construct($config)
     {
         $this->config = $config;
+    }
+
+    /**
+     * Like osTicket, runs the validators when the value is read
+     */
+    public function getClean()
+    {
+        if (isset($this->config['validators'])) {
+            $this->config['validators']($this, $this->value);
+        }
+        return $this->value;
     }
 }
 

@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nothing yet
 
 ### Fixed
-- Nothing yet
+- The plugin settings now show why **Auto-Convert Markdown Syntax** cannot be saved while **Enable Markdown Support** is off. Before, osTicket only reported that the instance could not be updated (#42)
 
 ### Security
 - Nothing yet
