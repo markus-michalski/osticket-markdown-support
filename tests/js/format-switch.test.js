@@ -281,3 +281,19 @@ test('an editor without a usable field name sends no format', () => {
         assert.equal($('input').length, 0);
     }
 });
+
+test('the full editor sends the format html if osTicket opens its HTML editor', () => {
+    const cases = [
+        ['richtext', {}, ['format[note]=html']],
+        ['richtext', { compactEditors: false }, ['format[note]=html']],
+        ['', {}, []],
+        ['richtext ifhtml', { compactEditors: true }, ['format[note]=html']],
+        ['richtext ifhtml', { compactEditors: false }, []]
+    ];
+    for (const [classes, config, expected] of cases) {
+        const { window, $ } = setupDom(`<form><textarea name="note" class="${classes}"></textarea></form>`);
+        window.osTicketMarkdownConfig = { defaultFormat: 'html', ...config };
+        new MarkdownEditor($('textarea'));
+        assert.deepEqual($('input').get().map((input) => `${input.name}=${input.value}`), expected, `${classes} ${JSON.stringify(config)}`);
+    }
+});

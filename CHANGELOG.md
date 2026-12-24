@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - The plugin settings now show why **Auto-Convert Markdown Syntax** cannot be saved while **Enable Markdown Support** is off. Before, osTicket only reported that the instance could not be updated (#42)
+- With HTML as default format and auto-convert on, replies and notes from the osTicket editor no longer show HTML tags as text if they contain Markdown characters (#43)
 
 ### Security
 - Nothing yet
