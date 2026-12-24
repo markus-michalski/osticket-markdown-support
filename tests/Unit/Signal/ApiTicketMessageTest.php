@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MarkdownSupport\Tests\Unit\Signal;
 
 use MarkdownSupport\Config\ConfigCache;
+use MarkdownSupport\Format\StoredHtml;
 use MarkdownSupport\Signal\ThreadEntryHandler;
 use MarkdownSupport\Tests\Support\FakeDatabase;
 use MarkdownSupport\Tests\Support\FakeThreadEntry;
@@ -29,7 +30,7 @@ final class ApiTicketMessageTest extends TestCase
     {
         $this->originalPost = $_POST;
         $_POST = [];
-        FakeDatabase::$updates = [];
+        FakeDatabase::reset();
         ConfigCache::resetInstance();
         ConfigCache::getInstance()->set('auto_convert_to_markdown', true);
         $this->handler = new ThreadEntryHandler(ConfigCache::getInstance(), new \MarkdownDetector());
@@ -45,7 +46,7 @@ final class ApiTicketMessageTest extends TestCase
     {
         $this->createTicket(self::MARKDOWN);
 
-        self::assertSame([1 => ['format' => 'markdown', 'body' => self::MARKDOWN]], FakeDatabase::$updates);
+        self::assertStored(self::MARKDOWN);
     }
 
     public function testLoadedEntryIsUpdatedForEmailsAndSearch(): void
@@ -55,8 +56,8 @@ final class ApiTicketMessageTest extends TestCase
 
         $this->createTicket(self::MARKDOWN, [], $entry);
 
-        self::assertSame('markdown', $entry->ht['format']);
-        self::assertSame(self::MARKDOWN, $entry->ht['body']);
+        self::assertSame('html', $entry->ht['format']);
+        self::assertSame(StoredHtml::fromMarkdown(self::MARKDOWN), $entry->ht['body']);
         self::assertStringContainsString('<strong>c</strong>', $entry->getBodyObject()->display('email'));
     }
 
@@ -82,7 +83,7 @@ final class ApiTicketMessageTest extends TestCase
 
         $this->createTicket('a < b', ['format' => 'Markdown']);
 
-        self::assertSame([1 => ['format' => 'markdown', 'body' => 'a < b']], FakeDatabase::$updates);
+        self::assertStored('a < b');
     }
 
     /**
@@ -146,7 +147,7 @@ final class ApiTicketMessageTest extends TestCase
 
         $this->createTicket('text');
 
-        self::assertSame([1 => ['format' => 'markdown', 'body' => 'text']], FakeDatabase::$updates);
+        self::assertStored('text');
     }
 
     /**
@@ -160,7 +161,7 @@ final class ApiTicketMessageTest extends TestCase
         $this->createTicket('text');
         $this->handler->onThreadEntryCreated(new FakeThreadEntry(2, 'R', '<p>canned reply</p>'));
 
-        self::assertSame([1 => ['format' => 'markdown', 'body' => 'text']], FakeDatabase::$updates);
+        self::assertStored('text');
     }
 
     public function testMessageIsUsedOnlyOnce(): void
@@ -248,7 +249,7 @@ final class ApiTicketMessageTest extends TestCase
     {
         $this->createTicket("**done** \u{1F600}!");
 
-        self::assertSame('**done** !', FakeDatabase::$updates[1]['body'] ?? null);
+        self::assertStored('**done** !');
     }
 
     public function testMessageCutByTheDatabaseIsConverted(): void
@@ -257,7 +258,7 @@ final class ApiTicketMessageTest extends TestCase
 
         $this->createTicket($source, [], new FakeThreadEntry(1, 'M', '**done** ', 'text'));
 
-        self::assertSame($source, FakeDatabase::$updates[1]['body'] ?? null);
+        self::assertStored('**done**  ok');
     }
 
     public function testMessageThatDoesNotFitTheColumnStaysText(): void
@@ -313,7 +314,31 @@ final class ApiTicketMessageTest extends TestCase
         $this->handler->onTicketCreateBefore(null, ['message' => new \TextThreadEntryBody('**a**')]);
         $this->handler->onThreadEntryCreated($entry);
 
-        self::assertSame([1 => ['format' => 'markdown', 'body' => '**a**']], FakeDatabase::$updates);
+        self::assertStored('**a**');
+    }
+
+    public function testMessageStaysTextIfItsHtmlDoesNotFitTheColumn(): void
+    {
+        $this->createTicket(str_repeat('`<b>` ', 5000), ['format' => 'markdown']);
+
+        self::assertSame([], FakeDatabase::$updates);
+        self::assertSame([], FakeDatabase::$sources);
+    }
+
+    public function testImagesOfOtherEntriesAreLeftOut(): void
+    {
+        $this->createTicket('![a](/file.php?key=' . str_repeat('c', 32) . ') **b**', ['format' => 'markdown']);
+
+        self::assertStringContainsString('src=""', FakeDatabase::$updates[1]['body']);
+    }
+
+    private static function assertStored(string $source): void
+    {
+        self::assertSame(
+            [1 => ['body' => StoredHtml::fromMarkdown($source), 'format' => 'html']],
+            FakeDatabase::$updates
+        );
+        self::assertSame([1 => $source], FakeDatabase::$sources);
     }
 
     /**

@@ -52,6 +52,8 @@ export class MarkdownEditor {
         this.debounceTimer = null;
         // Compact editors belong to fields that are often saved as HTML, for example custom ticket fields
         this.currentFormat = this.options.replaces?.currentFormat
+            // The dialog for editing an entry with a Markdown source
+            || this.textarea.attr('data-markdown-format')
             || (this.options.compact && this.hasHtmlContent() ? 'html' : globalConfig.defaultFormat)
             || 'markdown';
         this.hasPreview = !this.options.compact && Boolean(globalConfig.previewApiUrl);

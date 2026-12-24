@@ -28,6 +28,26 @@ final class AtomicFile
         return true;
     }
 
+    /**
+     * Read a file that another request may be writing with this class at the moment
+     *
+     * @return string|false
+     */
+    public static function read(string $file)
+    {
+        $handle = @fopen($file, 'r');
+        if ($handle === false) {
+            return false;
+        }
+
+        // overwrite() holds an exclusive lock
+        flock($handle, LOCK_SH);
+        $content = stream_get_contents($handle);
+        fclose($handle);
+
+        return $content;
+    }
+
     private static function replace(string $file, string $content): bool
     {
         $temporary = dirname($file) . '/.markdown-support-' . bin2hex(random_bytes(8));
@@ -65,7 +85,7 @@ final class AtomicFile
 
     private static function overwrite(string $file, string $content): bool
     {
-        $original = is_writable($file) ? @file_get_contents($file) : false;
+        $original = is_writable($file) ? self::read($file) : false;
         if ($original === false) {
             return false;
         }

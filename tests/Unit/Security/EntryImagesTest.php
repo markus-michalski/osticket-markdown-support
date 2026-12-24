@@ -212,7 +212,7 @@ final class EntryImagesTest extends TestCase
     public function testManyImagesNeedOneQuery(): void
     {
         $keys = array_map(static fn (int $i): string => sprintf('Key%029d', $i), range(1, 50));
-        $source = implode("\n\n", array_map(static fn (string $key): string => "![a](/file.php?key=$key)", $keys));
+        $source = implode("\n\n", array_map(static fn (string $key): string => "![a](/file.php?key=$key&expires=1)", $keys));
         foreach ($keys as $i => $key) {
             FakeAttachments::add($i + 100, 7, $source, $key);
         }

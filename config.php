@@ -54,7 +54,7 @@ class MarkdownConfig extends PluginConfig
                 'id' => 'enabled',
                 'label' => $__('Enable Markdown Support'),
                 'configuration' => array(
-                    'desc' => $__('When enabled, Markdown formatting will be available for ticket threads. This adds the "markdown" type to ThreadEntryBody and enables Markdown-to-HTML rendering.')
+                    'desc' => $__('When enabled, Markdown formatting will be available for ticket threads. Entries are stored as HTML together with their Markdown source.')
                 ),
                 'default' => true
             )),

@@ -141,6 +141,16 @@ final class MarkdownRenderer extends \Parsedown
             throw new RenderLimitException('Markdown contains too many long links');
         }
 
+        // osTicket's filter cuts an address off at a ">", which libxml 2.15 does not escape there
+        foreach (['href', 'src'] as $name) {
+            if (isset($Element['attributes'][$name])) {
+                $Element['attributes'][$name] = strtr(
+                    $Element['attributes'][$name],
+                    ['"' => '%22', '<' => '%3C', '>' => '%3E']
+                );
+            }
+        }
+
         if (!isset($Element['handler'])) {
             return parent::element($Element);
         }
@@ -248,7 +258,14 @@ final class MarkdownRenderer extends \Parsedown
     {
         $Inline = parent::inlineSpecialCharacter($Excerpt);
         if (isset($Inline['element']['rawHtml'])) {
-            $Inline['element']['allowRawHtmlInSafeMode'] = true;
+            $entity = $Inline['element']['rawHtml'];
+            $character = html_entity_decode($entity, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            if ($character !== $entity && html_entity_decode($entity, ENT_QUOTES | ENT_HTML401, 'UTF-8') === $entity) {
+                // Older versions of libxml do not know this name
+                $Inline['element'] = ['text' => $character];
+            } else {
+                $Inline['element']['allowRawHtmlInSafeMode'] = true;
+            }
         }
 
         return $Inline;

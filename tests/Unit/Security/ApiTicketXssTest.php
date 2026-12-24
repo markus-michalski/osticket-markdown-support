@@ -13,7 +13,7 @@ use PHPUnit\Framework\TestCase;
 require_once __DIR__ . '/../../Support/database-functions.php';
 
 /**
- * Markdown from the API is stored unescaped and has to be safe in each output
+ * The HTML of Markdown from the API is written directly to the database and has to be safe
  *
  * @group security
  */
@@ -27,9 +27,9 @@ final class ApiTicketXssTest extends TestCase
     /**
      * @dataProvider payloadProvider
      */
-    public function testStoredSourceIsSafeInEachOutput(string $payload): void
+    public function testStoredHtmlIsSafeInEachOutput(string $payload): void
     {
-        FakeDatabase::$updates = [];
+        FakeDatabase::reset();
         ConfigCache::resetInstance();
         ConfigCache::getInstance()->set('auto_convert_to_markdown', true);
         $source = "**bold**\n\n" . $payload;
@@ -40,9 +40,10 @@ final class ApiTicketXssTest extends TestCase
         $handler->onTicketCreateBefore(null, ['message' => $body]);
         $handler->onThreadEntryCreated($entry);
 
-        self::assertSame($source, FakeDatabase::$updates[1]['body'] ?? null);
-        foreach (['html', 'email', 'pdf', false] as $output) {
-            $html = $entry->getBodyObject()->display($output);
+        self::assertSame($source, FakeDatabase::$sources[1] ?? null);
+        $stored = FakeDatabase::$updates[1]['body'] ?? '';
+        // Before 1.18.5, osTicket shows it as it is; later versions filter it again
+        foreach ([$stored, \Format::sanitize($stored), $entry->getBodyObject()->display('email')] as $html) {
             self::assertStringContainsString('<strong>bold</strong>', $html);
             self::assertDoesNotMatchRegularExpression('/<(?:script|img|svg|iframe)\b/i', $html);
             self::assertDoesNotMatchRegularExpression('/<[^>]+(?:\son\w+\s*=|javascript:)/i', $html);

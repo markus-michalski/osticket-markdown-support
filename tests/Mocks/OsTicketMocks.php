@@ -112,6 +112,47 @@ if (!class_exists('OsticketConfig', false)) {
 }
 
 /**
+ * Mock Config class: settings of a namespace in the database
+ */
+class Config
+{
+    /** @var array<string, array<string, mixed>> Settings per namespace */
+    public static $values = [];
+
+    private $namespace;
+
+    /** @var array<string, string> */
+    private $loaded;
+
+    public function __construct($namespace = null)
+    {
+        $this->namespace = $namespace;
+        // osTicket reads the values once and does not add new keys to them later
+        $this->loaded = self::$values[$namespace] ?? [];
+    }
+
+    public function get($key, $default = null)
+    {
+        return $this->loaded[$key] ?? $default;
+    }
+
+    public function set($key, $value)
+    {
+        return self::$values[$this->namespace][$key] = $value;
+    }
+
+    public function destroy()
+    {
+        unset(self::$values[$this->namespace]);
+        return true;
+    }
+}
+
+if (!class_exists('Config', false)) {
+    class_alias(Config::class, 'Config');
+}
+
+/**
  * Mock PluginConfig class
  */
 class PluginConfig
@@ -426,17 +467,17 @@ class Format
      */
     public static function sanitize($html)
     {
-        return self::safe_html(self::localizeInlineImages($html));
+        return self::localizeInlineImages(self::safe_html($html));
     }
 
     /**
-     * Like osTicket 1.18, turns file.php URLs of images into references
+     * Like osTicket 1.18, turns file.php URLs into references, also in the text
      */
     public static function localizeInlineImages($html)
     {
         return preg_replace(
-            '`<img src="(?:https?:/)?(?:/[^/"]+)*?/file\\.php\\?(?:\w+=[^&"]+&(?:amp;)?)*?key=([^&"]+)[^"]*`',
-            '<img src="cid:$1',
+            '`src="(?:https?:/)?(?:/[^/"]+)*?/file\\.php\\?(?:\w+=[^&]+&(?:amp;)?)*?key=([^&]+)[^"]*`',
+            'src="cid:$1',
             $html
         );
     }
@@ -447,7 +488,13 @@ class Format
     public static function safe_html($html, $options = [])
     {
         if ($options['decode'] ?? true) {
-            $html = html_entity_decode($html, ENT_NOQUOTES, 'UTF-8');
+            $html = html_entity_decode($html, ENT_COMPAT, 'UTF-8');
+            // The HTML parser also decodes numeric entities without a semicolon, but escapes the result
+            $html = preg_replace_callback('/&#(x[0-9a-f]+|\d+)(?![0-9a-f;])/i', static function ($match) {
+                return htmlspecialchars(html_entity_decode('&#' . $match[1] . ';', ENT_QUOTES, 'UTF-8'));
+            }, $html);
+            // Characters that start neither an entity nor a tag are escaped again
+            $html = preg_replace(['/&(?!#?\w+;)/', '~<(?![a-z/!?])~i'], ['&amp;', '&lt;'], $html);
         }
 
         // Remove javascript: URLs (including URL-encoded variants)
@@ -478,7 +525,7 @@ class Format
      */
     public static function strip_emoticons($text)
     {
-        return preg_replace('/[\x{1F300}-\x{1F6FF}\x{2702}-\x{27B0}\x{B0}\x{BA}]/u', '', $text);
+        return preg_replace('/[\x{1F300}-\x{1F6FF}\x{2702}-\x{27B0}\x{A9}-\x{AE}\x{B0}\x{BA}]/u', '', $text);
     }
 
     /**

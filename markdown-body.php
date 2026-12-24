@@ -19,6 +19,9 @@ require_once $autoload_file;
 /**
  * MarkdownThreadEntryBody - Markdown formatter for osTicket thread entries
  *
+ * Only shows entries that are not migrated yet. The API Endpoints plugin checks whether this
+ * class exists, so it has to stay in the classmap of composer.json.
+ *
  * Extends ThreadEntryBody to provide Markdown-to-HTML rendering with:
  * - 2-layer XSS protection (Parsedown SafeMode + Format::safe_html())
  * - Email/PDF export support

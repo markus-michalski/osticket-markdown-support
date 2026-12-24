@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace MarkdownSupport\Signal;
 
 use MarkdownSupport\Config\ConfigCache;
+use MarkdownSupport\Format\StoredHtml;
 use MarkdownSupport\Format\TextFingerprint;
 use MarkdownSupport\Http\MarkdownPostProcessor;
 use MarkdownSupport\Http\SubmittedFormats;
+use MarkdownSupport\Storage\EntryStorage;
+use MarkdownSupport\Storage\MarkdownSources;
 
 /**
  * ThreadEntryHandler - Handles thread entry creation signals
@@ -16,16 +19,13 @@ use MarkdownSupport\Http\SubmittedFormats;
  * - Format detection and correction
  * - Auto-conversion to Markdown (when enabled)
  * - Markdown messages of tickets created over the API
- * - Keeping the Markdown source of edited entries
- * - Forwarding entries to MarkdownPostProcessor for DB restoration
+ * - Keeping the Markdown source of edited entries that are not migrated yet
+ * - Forwarding entries to MarkdownPostProcessor, which saves their source
  *
  * @package MarkdownSupport
  */
 final class ThreadEntryHandler
 {
-    /** Size of the body column (TEXT) in bytes */
-    private const MAX_BODY_LENGTH = 65535;
-
     /** Short format names that the API Endpoints plugin accepts */
     private const API_FORMAT_ALIASES = ['md' => 'markdown', 'plain' => 'text', 'txt' => 'text'];
 
@@ -33,6 +33,7 @@ final class ThreadEntryHandler
     /** @var object|null Markdown detector with hasMarkdownSyntax() method */
     private ?object $detector;
     private ?MarkdownPostProcessor $postProcessor;
+    private EntryStorage $storage;
     /** Text message of the API ticket that osTicket is creating */
     private ?\TextThreadEntryBody $apiMessage = null;
     /** Format given in the API request, null if there is none */
@@ -41,16 +42,18 @@ final class ThreadEntryHandler
     /**
      * @param ConfigCache $configCache
      * @param object|null $detector Object with hasMarkdownSyntax($text, $threshold) method
-     * @param MarkdownPostProcessor|null $postProcessor For Markdown DB restoration
+     * @param MarkdownPostProcessor|null $postProcessor Saves the source of submitted Markdown
      */
     public function __construct(
         ConfigCache $configCache,
         ?object $detector = null,
-        ?MarkdownPostProcessor $postProcessor = null
+        ?MarkdownPostProcessor $postProcessor = null,
+        ?EntryStorage $storage = null
     ) {
         $this->configCache = $configCache;
         $this->detector = $detector;
         $this->postProcessor = $postProcessor;
+        $this->storage = $storage ?? new EntryStorage(new MarkdownSources());
     }
 
     /**
@@ -97,7 +100,12 @@ final class ThreadEntryHandler
      */
     public function onThreadEntryCreated(object $entry): void
     {
-        // Record entry for Markdown DB restoration (shutdown function)
+        // An edited entry that is not migrated yet, see keepSourceOfEditedEntry()
+        if ($this->getEntryFormat($entry) === 'markdown') {
+            return;
+        }
+
+        // Its source is saved at the end of the request
         $this->forwardEntryToPostProcessor($entry);
 
         if ($this->isApiMessage($entry)) {
@@ -113,12 +121,36 @@ final class ThreadEntryHandler
         // Detect and set format
         $format = $this->detectFormat($entry);
 
-        if ($format !== null) {
+        if ($format === 'markdown') {
+            $source = $this->getSubmittedSource($entry);
+            if ($source !== null) {
+                $this->storeAsMarkdown($entry, $source);
+            }
+        } elseif ($format !== null) {
             $this->updateEntryFormat($entry, $format);
         }
 
         // Auto-convert to Markdown if enabled
         $this->autoConvertToMarkdown($entry);
+    }
+
+    /**
+     * Get the submitted Markdown of an entry, null if the entry has another text
+     *
+     * A single format applies to the whole request, also to notes that osTicket adds itself.
+     */
+    private function getSubmittedSource(object $entry): ?string
+    {
+        $text = $_POST[SubmittedFormats::FIELD_BY_TYPE[$this->getEntryType($entry)] ?? ''] ?? null;
+        $body = $this->getEntryBody($entry);
+        if (
+            is_string($text) && $text !== ''
+            && (TextFingerprint::matches($text, $body) || TextFingerprint::matches(\Format::sanitize($text), $body))
+        ) {
+            return $text;
+        }
+
+        return null;
     }
 
     private function isApiMessage(object $entry): bool
@@ -130,7 +162,7 @@ final class ThreadEntryHandler
     }
 
     /**
-     * Store the source of an API message as Markdown if requested or detected
+     * Convert an API message from its source if Markdown is requested or detected
      */
     private function convertApiMessage(object $entry): void
     {
@@ -140,7 +172,7 @@ final class ThreadEntryHandler
         $this->apiFormat = null;
 
         $source = (string) \Format::strip_emoticons($message->body);
-        if (trim($source) === '' || strlen($source) > self::MAX_BODY_LENGTH) {
+        if (trim($source) === '' || !StoredHtml::fits($source)) {
             return;
         }
 
@@ -156,9 +188,23 @@ final class ThreadEntryHandler
             return;
         }
 
-        if ($this->updateEntry($entry, ['format' => 'markdown', 'body' => $source])) {
-            $this->refreshLoadedEntry($entry, $source);
+        $html = $this->storeAsMarkdown($entry, $source);
+        if ($html !== null) {
+            $this->refreshLoadedEntry($entry, $html);
         }
+    }
+
+    /**
+     * Give the entry the HTML of its Markdown source
+     *
+     * @return string|null The HTML, null if the entry stays as it is
+     */
+    private function storeAsMarkdown(object $entry, string $source): ?string
+    {
+        $entryId = $this->getEntryId($entry);
+        $html = $entryId === null ? null : $this->storage->render($entryId, $source);
+
+        return $html !== null && $this->storage->storeHtml($entryId, $html, $source) ? $html : null;
     }
 
     private function isDetectedAsMarkdown(string $text): bool
@@ -169,18 +215,18 @@ final class ThreadEntryHandler
     }
 
     /**
-     * Let osTicket use the Markdown for the emails and the search index, too
+     * Let osTicket use the HTML for the emails and the search index, too
      *
      * The row is changed directly, so that osTicket does not save it again.
      */
-    private function refreshLoadedEntry(object $entry, string $source): void
+    private function refreshLoadedEntry(object $entry, string $html): void
     {
         if (!property_exists($entry, 'ht') || !property_exists($entry, '_body')) {
             return;
         }
 
-        $entry->ht['format'] = 'markdown';
-        $entry->ht['body'] = $source;
+        $entry->ht['format'] = 'html';
+        $entry->ht['body'] = $html;
         $entry->_body = null;
     }
 
@@ -190,7 +236,7 @@ final class ThreadEntryHandler
     }
 
     /**
-     * Forward entry to PostProcessor for shutdown DB restoration
+     * Let the PostProcessor save the source of the entry
      */
     private function forwardEntryToPostProcessor(object $entry): void
     {
@@ -205,11 +251,11 @@ final class ThreadEntryHandler
     }
 
     /**
-     * Keep the Markdown source when an existing Markdown entry was edited
+     * Keep the Markdown source when an entry was edited that is not migrated yet
      *
      * osTicket saves an edited entry as a new one with the rendered HTML as body
-     * and the format of the old entry. New entries never start out as Markdown.
-     * Entries can also be edited while the plugin is disabled.
+     * and the format of the old entry, "markdown". Without the source, the migration
+     * would take the HTML for Markdown.
      */
     public function keepSourceOfEditedEntry(object $entry): void
     {
@@ -224,7 +270,7 @@ final class ThreadEntryHandler
             TextFingerprint::matches($rendered, $saved)
             || TextFingerprint::matches(\Format::sanitize($rendered), $saved)
         ) {
-            $this->updateEntryBody($entry, $source);
+            $this->updateEntry($entry, ['body' => $source]);
         }
     }
 
@@ -241,7 +287,7 @@ final class ThreadEntryHandler
     }
 
     /**
-     * Mark the entry as Markdown if its text contains Markdown syntax and no format was chosen
+     * Convert the entry if its text contains Markdown syntax and no format was chosen
      */
     private function autoConvertToMarkdown(object $entry): void
     {
@@ -251,7 +297,7 @@ final class ThreadEntryHandler
 
         $text = $this->getTextWithoutFormat($entry);
         if ($text !== null && $this->detector->hasMarkdownSyntax($text, $this->getThreshold())) {
-            $this->updateEntryFormat($entry, 'markdown');
+            $this->storeAsMarkdown($entry, $this->getEntryBody($entry));
         }
     }
 
@@ -295,14 +341,6 @@ final class ThreadEntryHandler
     }
 
     /**
-     * Update entry body in database
-     */
-    private function updateEntryBody(object $entry, string $body): void
-    {
-        $this->updateEntry($entry, ['body' => $body]);
-    }
-
-    /**
      * Update entry format in database
      */
     private function updateEntryFormat(object $entry, string $format): void
@@ -315,37 +353,12 @@ final class ThreadEntryHandler
     /**
      * @param array<string, string> $columns New values per column
      */
-    private function updateEntry(object $entry, array $columns): bool
+    private function updateEntry(object $entry, array $columns): void
     {
-        if (!defined('THREAD_ENTRY_TABLE') || !function_exists('db_input') || !function_exists('db_query')) {
-            return false;
-        }
-
         $entryId = $this->getEntryId($entry);
-        if ($entryId === null) {
-            return false;
+        if ($entryId !== null) {
+            $this->storage->update($entryId, $columns);
         }
-
-        $assignments = [];
-        foreach ($columns as $column => $value) {
-            $assignments[] = $column . ' = ' . db_input($value);
-        }
-
-        $sql = 'UPDATE ' . THREAD_ENTRY_TABLE
-            . ' SET ' . implode(', ', $assignments)
-            . ' WHERE id = ' . db_input((string) $entryId);
-
-        if (!db_query($sql)) {
-            error_log(sprintf(
-                '[Markdown-Support] Failed to update %s of entry %d: %s',
-                implode(' and ', array_keys($columns)),
-                $entryId,
-                function_exists('db_error') ? db_error() : 'unknown'
-            ));
-            return false;
-        }
-
-        return true;
     }
 
     /**

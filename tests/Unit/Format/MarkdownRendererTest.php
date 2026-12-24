@@ -231,4 +231,28 @@ final class MarkdownRendererTest extends TestCase
         self::assertSame('<p><em>a</em></p>', MarkdownRenderer::render('*a*'));
         $spent->setValue(null, 0.0);
     }
+
+    /**
+     * osTicket's filter needs these characters encoded, and "&quot;" is not enough for each version of libxml
+     */
+    public function testAddressesContainNoMarkup(): void
+    {
+        self::assertSame(
+            '<p><a href="https://e.org/?a=%22%3Cb%3E&amp;x=1">a</a> <img src="https://e.org/%3Cb%3E" alt="&lt;b&gt;" /></p>',
+            MarkdownRenderer::render('[a](https://e.org/?a="<b>&x=1) ![<b>](https://e.org/<b>)')
+        );
+    }
+
+    /**
+     * Older versions of libxml only know the names of HTML 4
+     *
+     * @testWith ["a&colon; &check;", "a: \u2713"]
+     *           ["&GT;&LT;b", "&gt;&lt;b"]
+     *           ["&copy; &quot;", "&copy; &quot;"]
+     *           ["&unknown;", "&unknown;"]
+     */
+    public function testNamesOfHtml5AreDecoded(string $markdown, string $html): void
+    {
+        self::assertSame('<p>' . $html . '</p>', MarkdownRenderer::render($markdown));
+    }
 }

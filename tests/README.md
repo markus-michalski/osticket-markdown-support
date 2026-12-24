@@ -1,6 +1,6 @@
 # Markdown Support Plugin - Test Suite
 
-Tests für das osTicket Markdown Support Plugin. Die PHP-Tests laufen mit Mocks, eine osTicket-Installation ist nicht nötig.
+Tests für das osTicket Markdown Support Plugin. Die PHP-Tests laufen mit Mocks, eine osTicket-Installation ist nicht nötig. Ausnahme: `composer test:osticket`.
 
 ## Voraussetzungen
 
@@ -38,6 +38,14 @@ composer test:integration
 
 Der XSS-Schutz hat zwei Schichten: Parsedown im SafeMode und `Format::safe_html()`. Änderungen daran brauchen einen Test in `tests/Unit/Security/`.
 
+## Tests mit echtem osTicket
+
+`composer test:osticket` prüft das gespeicherte HTML mit dem HTML-Filter von osTicket und führt die SQL-Abfragen auf einer echten Datenbank aus. Nötig sind der osTicket-Quellcode und eine **leere** MySQL- oder MariaDB-Datenbank: Die Tests löschen die Tabellen `support_config`, `support_thread_entry` und `support_markdown_source`. Ohne Passwort verbindet sich osTicket nicht.
+
+```bash
+OSTICKET_DIR=/pfad/zu/osticket DB_HOST=127.0.0.1 DB_USER=root DB_PASSWORD=geheim DB_NAME=osticket_test composer test:osticket
+```
+
 ## JavaScript-Tests
 
 Die Tests des Editors liegen in `tests/js/`:
@@ -58,9 +66,11 @@ tests/
 ├── Integration/   # Plugin-Lebenszyklus, fehlende Abhängigkeiten
 ├── js/            # Tests des Editors (Node.js)
 ├── Mocks/         # Ersatz für die osTicket-Klassen
+├── OsTicket/      # Tests mit dem Code eines echten osTicket und einer Datenbank
 ├── Support/       # Hilfsklassen für Tests
 ├── Unit/          # Unit-Tests, Security-Tests in Unit/Security/
-└── bootstrap.php  # Test-Bootstrap
+├── bootstrap.php  # Test-Bootstrap
+└── bootstrap-osticket.php  # Test-Bootstrap für composer test:osticket
 ```
 
 ## Code Coverage
@@ -77,7 +87,7 @@ composer test:coverage-text
 
 ## CI
 
-GitHub Actions (`.github/workflows/ci.yml`) läuft bei Push und Pull Request auf `main`: `composer test:ci` mit PHP 8.2, 8.3 und 8.4, außerdem die JavaScript-Tests mit Node.js 22 und die Prüfung, ob `js/markdown-editor.js` aktuell ist. Weitere Jobs prüfen den Code-Stil (`composer cs`), die auf alten PHP-Versionen geladenen Dateien (`php -l` und `php tests/bin/check-old-php.php` mit PHP 7.4) und die Pflichtdateien des Pakets.
+GitHub Actions (`.github/workflows/ci.yml`) läuft bei Push und Pull Request auf `main`: `composer test:ci` mit PHP 8.2, 8.3 und 8.4, `composer test:osticket` mit osTicket 1.18.0 und 1.18.5 unter Ubuntu 24.04 und 26.04 (der HTML-Filter von osTicket hängt von der libxml-Version ab), außerdem die JavaScript-Tests mit Node.js 22 und die Prüfung, ob `js/markdown-editor.js` aktuell ist. Weitere Jobs prüfen den Code-Stil (`composer cs`), die auf alten PHP-Versionen geladenen Dateien (`php -l` und `php tests/bin/check-old-php.php` mit PHP 7.4) und die Pflichtdateien des Pakets.
 
 ## Debugging
 

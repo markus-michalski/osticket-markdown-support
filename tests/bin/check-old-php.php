@@ -24,6 +24,7 @@ $installation = new PluginWithoutDependencies();
 try {
     $installation->addAutoloader('exit("vendor/ loaded");');
     $run = $installation->run(<<<'PHP'
+MarkdownSupport\Tests\Support\FakeDatabase::$markdownEntries = [1 => 'old'];
 $plugin->init();
 $plugin->bootstrap();
 $options = (new MarkdownConfig())->getOptions();

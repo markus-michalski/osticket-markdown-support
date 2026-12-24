@@ -3,21 +3,23 @@
 /**
  * Markdown Support Plugin for osTicket 1.18.0–1.18.5
  *
- * Adds Markdown formatting support for ticket threads. Extends osTicket at runtime
- * and adds one case to include/class.thread.php.
+ * Adds Markdown formatting support for ticket threads. Entries are stored as HTML, so
+ * osTicket can show them itself, and their Markdown source in a table of the plugin.
  *
  * Features:
  * - Markdown-to-HTML rendering with Parsedown
  * - 2-layer XSS protection (Parsedown SafeMode + Format::safe_html())
- * - Email/PDF export support
- * - Search indexing support
+ * - Entries can be edited in Markdown
  *
  * Architecture:
  * - ConfigCache: Singleton for config caching (solves Signal callback issue)
- * - CorePatcher: Handles Reflection and core file patching
+ * - EntryMigration: Converts entries of versions up to 2.3.0
+ * - CorePatcher: Keeps these entries readable until they are migrated
+ * - EntryStorage, MarkdownSources: Write entries and their Markdown source
  * - AssetInjector: CSS/JS injection into pages
  * - LegacyFiles: Removes files and rules of earlier versions
  * - PreviewController: Live preview in osTicket's ajax.php
+ * - EditDialog: Markdown source in osTicket's dialog for editing entries
  * - ThreadEntryHandler: Signal handlers for thread entries
  */
 
@@ -39,8 +41,12 @@ use MarkdownSupport\Core\CorePatcher;
 use MarkdownSupport\Asset\AssetInjector;
 use MarkdownSupport\Asset\LegacyFiles;
 use MarkdownSupport\Signal\ThreadEntryHandler;
+use MarkdownSupport\Http\EditDialog;
 use MarkdownSupport\Http\MarkdownPostProcessor;
 use MarkdownSupport\Http\PreviewController;
+use MarkdownSupport\Storage\EntryMigration;
+use MarkdownSupport\Storage\EntryStorage;
+use MarkdownSupport\Storage\MarkdownSources;
 
 /**
  * Main plugin class
@@ -65,8 +71,14 @@ class MarkdownPlugin extends Plugin
     /** @var MarkdownPostProcessor|null POST pre-processor for email fix */
     private ?MarkdownPostProcessor $postProcessor = null;
 
-    /** @var bool|null Whether osTicket can show Markdown entries; null before the check */
-    private ?bool $markdownAvailable = null;
+    /** @var MarkdownSources|null Markdown sources of the entries, null before prepare() */
+    private ?MarkdownSources $sources = null;
+
+    /** @var EntryStorage|null Writes Markdown to entries */
+    private ?EntryStorage $entryStorage = null;
+
+    /** @var bool Whether no entry of an earlier version is left that osTicket cannot show itself */
+    private bool $isMigrated = false;
 
     /** @var string[] Files of earlier versions that could not be cleaned up */
     private array $remainingLegacyFiles = [];
@@ -82,15 +94,17 @@ class MarkdownPlugin extends Plugin
     /**
      * Called by osTicket on each request, even if the plugin is disabled
      *
-     * Existing Markdown entries have to stay readable in that case.
+     * Entries of earlier versions have to stay readable in that case, too.
      */
     public function init(): void
     {
-        $this->prepareCore();
+        $this->prepare();
 
         Signal::connect('model.deleted', [$this, 'onModelDeleted'], 'Plugin');
+        // Also if the plugin is disabled: texts of deleted tickets must not remain
+        Signal::connect('cron', [$this, 'onCron']);
 
-        if (self::hasDependencies()) {
+        if (!$this->isMigrated && self::hasDependencies()) {
             Signal::connect('threadentry.created', [$this->threadEntryHandler, 'keepSourceOfEditedEntry']);
         }
     }
@@ -107,40 +121,69 @@ class MarkdownPlugin extends Plugin
             return;
         }
 
-        $this->prepareCore();
+        $this->prepare();
         $this->checkVersion();
         $this->populateConfigCache();
 
-        // Without support in osTicket, new Markdown entries could not be opened
-        if (!$this->isEnabled() || !$this->markdownAvailable) {
+        if (!$this->isEnabled()) {
             return;
         }
 
         $this->preprocessMarkdownPost();
         $this->registerSignalHandlers();
         $this->setupAssetInjection();
+        $this->setupEditDialog();
     }
 
     /**
-     * Enable osTicket to show Markdown entries and clean up after earlier versions
+     * Create the services, clean up after earlier versions and migrate their entries
      */
-    private function prepareCore(): void
+    private function prepare(): void
     {
-        if ($this->markdownAvailable !== null) {
+        if ($this->sources !== null) {
             return;
         }
 
         if (self::hasDependencies()) {
+            $this->sources = new MarkdownSources();
             $this->initializeServices();
             $this->remainingLegacyFiles = (new LegacyFiles(__DIR__, dirname($this->getIncludeDir())))->remove();
         } else {
-            // Existing Markdown entries could not be opened without the core patch
             require_once __DIR__ . '/src/File/AtomicFile.php';
             require_once __DIR__ . '/src/Core/CorePatcher.php';
+            require_once __DIR__ . '/src/Storage/MarkdownSources.php';
+            $this->sources = new MarkdownSources();
             $this->corePatcher = new CorePatcher($this->getIncludeDir());
         }
 
-        $this->markdownAvailable = $this->extendCoreClasses();
+        $this->migrateEntries();
+    }
+
+    /**
+     * Migrate the entries of versions up to 2.3.0, which osTicket cannot show itself
+     *
+     * While entries are left, osTicket needs the case in class.thread.php and the class that
+     * it uses: without them, a ticket with such an entry does not open. So both may only be
+     * removed after the last entry.
+     */
+    private function migrateEntries(): void
+    {
+        if ($this->sources->isMigrated()) {
+            // An earlier version was installed again and can have saved entries in its format
+            $this->isMigrated = !$this->corePatcher->isPatched();
+            if (!$this->isMigrated) {
+                $this->corePatcher->extendThreadEntryTypes();
+                $this->registerMarkdownBodyClass();
+            }
+            return;
+        }
+
+        // Without Parsedown, the entries wait for the dependencies
+        $this->isMigrated = self::hasDependencies()
+            ? (new EntryMigration($this->sources, $this->entryStorage))->run(EditDialog::getEntryId())
+            : $this->sources->finishMigration();
+
+        $this->isMigrated ? $this->corePatcher->removePatch() : $this->extendCoreClasses();
     }
 
     /**
@@ -177,11 +220,13 @@ class MarkdownPlugin extends Plugin
             },
             $isRichTextEnabled
         );
-        $this->postProcessor = new MarkdownPostProcessor($isRichTextEnabled);
+        $this->entryStorage = new EntryStorage($this->sources);
+        $this->postProcessor = new MarkdownPostProcessor($isRichTextEnabled, $this->entryStorage);
         $this->threadEntryHandler = new ThreadEntryHandler(
             ConfigCache::getInstance(),
             $this->createMarkdownDetector(),
-            $this->postProcessor
+            $this->postProcessor,
+            $this->entryStorage
         );
     }
 
@@ -214,22 +259,25 @@ class MarkdownPlugin extends Plugin
     }
 
     /**
-     * Extend core osTicket classes
-     *
-     * @return bool True if osTicket can show Markdown entries
+     * Let osTicket show entries with the format "markdown"
      */
-    private function extendCoreClasses(): bool
+    private function extendCoreClasses(): void
     {
         // Add 'markdown' to ThreadEntryBody::$types via Reflection
-        $extended = $this->corePatcher->extendThreadEntryTypes();
+        $this->corePatcher->extendThreadEntryTypes();
 
         // Load MarkdownThreadEntryBody class
         $this->registerMarkdownBodyClass();
 
         // Patch class.thread.php for fromFormattedText() support
-        return $this->corePatcher->patchFromFormattedText()
-            && $extended
-            && class_exists('MarkdownThreadEntryBody');
+        if (!$this->corePatcher->isPatched()) {
+            $this->corePatcher->patchFromFormattedText();
+
+            // Another request can have finished the migration and removed the case in the meantime
+            if ($this->sources->isMigrated()) {
+                $this->corePatcher->removePatch();
+            }
+        }
     }
 
     /**
@@ -243,7 +291,7 @@ class MarkdownPlugin extends Plugin
         // Source and format of messages from API requests
         Signal::connect('ticket.create.before', [$this, 'onTicketCreateBefore']);
 
-        // Format correction after thread entry creation
+        // Markdown source and format after thread entry creation
         Signal::connect('threadentry.created', [$this, 'onThreadEntryCreated']);
 
         // Live preview for agents and clients
@@ -277,14 +325,40 @@ class MarkdownPlugin extends Plugin
     }
 
     /**
-     * Pre-process Markdown POST data for correct email rendering.
+     * Show the Markdown source when an entry is edited
+     */
+    private function setupEditDialog(): void
+    {
+        $entryId = EditDialog::getEntryId();
+        $source = $entryId === null ? null : $this->sources->find($entryId);
+        if ($source === null) {
+            return;
+        }
+
+        ob_start(static function (string $html) use ($source): string {
+            return EditDialog::insertSource($html, $source);
+        });
+    }
+
+    /**
+     * Pre-process Markdown POST data.
      *
-     * Converts Markdown to HTML in $_POST so emails contain rendered HTML.
-     * A shutdown function restores the original Markdown in the database
-     * after the entire request (including email sending) is complete.
+     * Converts Markdown to HTML in $_POST, which osTicket stores and sends by email.
+     * A shutdown function saves the Markdown source.
      */
     private function preprocessMarkdownPost(): void
     {
+        $entryId = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' ? EditDialog::getEntryId() : null;
+        if ($entryId !== null) {
+            if (!$this->isMigrated && (new EntryMigration($this->sources, $this->entryStorage))->isPending($entryId)) {
+                // osTicket renders the source, see ThreadEntryHandler::keepSourceOfEditedEntry()
+                unset($_POST['format']);
+            } elseif (!isset($_POST['format']) && $this->sources->find($entryId) !== null) {
+                // Dialogs opened before the migration contain the source, but not its format
+                $_POST['format'] = ['body' => 'markdown'];
+            }
+        }
+
         $this->postProcessor->preProcess();
     }
 
@@ -412,8 +486,8 @@ class MarkdownPlugin extends Plugin
      * Clean up when this plugin is deleted in the admin panel
      *
      * osTicket does not call uninstall methods of the plugin class then.
-     * Markdown entries become text entries, because osTicket cannot open them
-     * without the plugin. Their content stays the same.
+     * Entries stay HTML, only the sources are removed. Entries that are not migrated yet
+     * become text entries, because osTicket cannot open them without the plugin.
      *
      * @param object $model The deleted plugin
      */
@@ -433,11 +507,39 @@ class MarkdownPlugin extends Plugin
         }
 
         $this->corePatcher->removePatch();
+        $this->sources->drop();
     }
 
     // =========================================================================
     // Signal Handlers
     // =========================================================================
+
+    /**
+     * Signal handler for cron
+     */
+    public function onCron(): void
+    {
+        if (!$this->sources->isMigrated()) {
+            return;
+        }
+
+        // An earlier version was installed again, or a request was still running during the update
+        if ($this->sources->isCheckDue()) {
+            $hasEntries = $this->sources->hasUnmigratedEntries();
+            if ($hasEntries) {
+                $this->sources->setMigrated(false);
+            }
+            // The case is also needed if the query failed
+            if ($hasEntries !== false) {
+                return;
+            }
+
+            $this->sources->setChecked();
+            $this->corePatcher->removePatch();
+        }
+
+        $this->sources->removeOrphans();
+    }
 
     /**
      * Signal handler for object.view

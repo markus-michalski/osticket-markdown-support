@@ -15,6 +15,9 @@ final class FakeAttachments
     /** @var array<int, array<string, mixed>> Filter of each query */
     public static array $queries = [];
 
+    /** Whether queries throw an exception */
+    public static bool $fail = false;
+
     /** Number of rows read from the results */
     public static int $read = 0;
 
@@ -23,6 +26,7 @@ final class FakeAttachments
         self::$rows = [];
         self::$queries = [];
         self::$read = 0;
+        self::$fail = false;
     }
 
     /**
@@ -53,6 +57,9 @@ final class FakeAttachments
      */
     public static function find(array $filter): \Generator
     {
+        if (self::$fail) {
+            throw new \RuntimeException('Query failed');
+        }
         self::$queries[] = $filter;
         $columns = ['type' => 'object_type', 'object_id' => 'object_id', 'thread_entry__body' => 'body'];
         foreach (self::$rows as $row) {

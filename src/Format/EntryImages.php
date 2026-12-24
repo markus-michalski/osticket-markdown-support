@@ -24,20 +24,59 @@ final class EntryImages
      */
     public static function addUrls(string $html, string $source, ?int $entryId): string
     {
+        $keys = self::findKeys($html);
+        if ($keys === []) {
+            return $html;
+        }
+
+        $urls = self::findUrls($keys, $source, $entryId);
+
+        return self::replaceReferences($html, static function (string $key) use ($urls): ?string {
+            return $urls[strtolower($key)] ?? null;
+        });
+    }
+
+    /**
+     * Remove references to files that are not attached to the entry
+     */
+    public static function removeOthers(string $html, int $entryId): string
+    {
+        $keys = self::findKeys($html);
+        if ($keys === []) {
+            return $html;
+        }
+
+        $attached = [];
+        $filter = ['type' => 'H', 'object_id' => $entryId, 'file__key__in' => $keys];
+        foreach (\Attachment::objects()->filter($filter) as $attachment) {
+            $file = $attachment->getFile();
+            if ($file) {
+                $attached[strtolower($file->getKey())] = true;
+            }
+        }
+
+        $result = preg_replace_callback(self::IMAGE, static function (array $image) use ($attached): string {
+            return (string) preg_replace_callback(self::REFERENCE, static function (array $match) use ($attached): string {
+                return isset($attached[strtolower($match[1])]) ? $match[0] : '"';
+            }, $image[0]);
+        }, $html);
+
+        // Showing no HTML is better than showing files of others
+        return $result ?? '';
+    }
+
+    /**
+     * @return string[] Keys of the files that the HTML refers to
+     */
+    private static function findKeys(string $html): array
+    {
         $keys = [];
         self::replaceReferences($html, static function (string $key) use (&$keys): ?string {
             $keys[$key] = true;
             return null;
         });
-        if ($keys === []) {
-            return $html;
-        }
 
-        $urls = self::findUrls(array_map('strval', array_keys($keys)), $source, $entryId);
-
-        return self::replaceReferences($html, static function (string $key) use ($urls): ?string {
-            return $urls[strtolower($key)] ?? null;
-        });
+        return array_map('strval', array_keys($keys));
     }
 
     /**

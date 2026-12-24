@@ -67,4 +67,9 @@ final class AtomicFileTest extends TestCase
 
         self::assertSame(TemporaryOsTicket::THREAD_CLASS, file_get_contents($this->osTicket->threadFile));
     }
+
+    public function testMissingFileIsNotRead(): void
+    {
+        self::assertFalse(AtomicFile::read(sys_get_temp_dir() . '/missing-' . bin2hex(random_bytes(6))));
+    }
 }

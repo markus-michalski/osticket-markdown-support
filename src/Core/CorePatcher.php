@@ -77,6 +77,17 @@ final class CorePatcher
     }
 
     /**
+     * Whether the installed class.thread.php contains the added case
+     */
+    public function isPatched(): bool
+    {
+        $threadFile = $this->includeDir . '/class.thread.php';
+
+        return file_exists($threadFile)
+            && strpos((string) file_get_contents($threadFile), "case 'markdown':") !== false;
+    }
+
+    /**
      * Patch ThreadEntryBody::fromFormattedText() to support 'markdown' format
      *
      * This adds a case statement to handle 'markdown' format in the factory method.
@@ -92,7 +103,7 @@ final class CorePatcher
             return false;
         }
 
-        $content = file_get_contents($threadFile);
+        $content = AtomicFile::read($threadFile);
         if ($content === false) {
             $this->log('Error: Cannot read class.thread.php');
             return false;
@@ -133,7 +144,7 @@ final class CorePatcher
     public function removePatch(): bool
     {
         $threadFile = $this->includeDir . '/class.thread.php';
-        $content = file_exists($threadFile) ? file_get_contents($threadFile) : '';
+        $content = file_exists($threadFile) ? AtomicFile::read($threadFile) : '';
         if ($content === false) {
             $this->log('Error: Cannot read class.thread.php');
             return false;
@@ -142,6 +153,12 @@ final class CorePatcher
         $original = $content;
         foreach (self::PATCHES as $patch) {
             $original = str_replace($patch['replace'], $patch['search'], $original);
+        }
+
+        // Another request can be writing the file at the moment. If the case remains, cron removes it.
+        if ($original !== $content && !$this->isValidPhp($original)) {
+            $this->log('Error: class.thread.php is incomplete');
+            return false;
         }
 
         if ($original !== $content && !AtomicFile::write($threadFile, $original)) {

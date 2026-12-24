@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Tests with the code of a real osTicket, see tests/bootstrap-osticket.php.
+     osTicket itself triggers deprecations and warnings. -->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/10.5/phpunit.xsd"
+         bootstrap="tests/bootstrap-osticket.php"
+         cacheDirectory=".phpunit.cache"
+         colors="true"
+         requireCoverageMetadata="false"
+         beStrictAboutOutputDuringTests="true"
+         failOnRisky="true"
+         failOnSkipped="true">
+    <testsuites>
+        <testsuite name="osTicket">
+            <file>tests/Unit/Security/StoredHtmlTest.php</file>
+            <directory>tests/OsTicket</directory>
+        </testsuite>
+    </testsuites>
+</phpunit>

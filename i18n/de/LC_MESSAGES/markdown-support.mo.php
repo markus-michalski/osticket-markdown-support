@@ -18,7 +18,7 @@ Plural-Forms: nplurals=2; plural=(n != 1);
 
   // Main configuration
   'Enable Markdown Support' => 'Markdown-Unterstützung aktivieren',
-  'When enabled, Markdown formatting will be available for ticket threads. This adds the "markdown" type to ThreadEntryBody and enables Markdown-to-HTML rendering.' => 'Wenn aktiviert, steht Markdown-Formatierung für Ticket-Threads zur Verfügung. Dies fügt den Typ "markdown" zu ThreadEntryBody hinzu und aktiviert die Markdown-zu-HTML-Darstellung.',
+  'When enabled, Markdown formatting will be available for ticket threads. Entries are stored as HTML together with their Markdown source.' => 'Wenn aktiviert, steht Markdown-Formatierung für Ticket-Threads zur Verfügung. Einträge werden als HTML zusammen mit ihrer Markdown-Quelle gespeichert.',
 
   // Default format
   'Default Thread Entry Format' => 'Standard-Thread-Eintragsformat',

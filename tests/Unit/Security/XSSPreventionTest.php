@@ -495,7 +495,7 @@ MARKDOWN;
             'tag' => ['&lt;script&gt;', '<p>&lt;script&gt;</p>'],
             'numeric' => ['&#x3C;b&#62;', '<p>&#x3C;b&#62;</p>'],
             'HTML after ampersand' => ['&<b>; &a<b>;', '<p>&amp;&lt;b&gt;; &amp;a&lt;b&gt;;</p>'],
-            'quote in link' => ['[a](http://x"b&quot;)', '<p><a href="http://x&quot;b&amp;quot;">a</a></p>'],
+            'quote in link' => ['[a](http://x"b&quot;)', '<p><a href="http://x%22b&amp;quot;">a</a></p>'],
             'scheme' => ['[a](javascript&colon;x)', '<p><a href="javascript&amp;colon;x">a</a></p>'],
         ];
     }
