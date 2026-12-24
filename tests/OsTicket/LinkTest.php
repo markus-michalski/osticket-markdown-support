@@ -20,6 +20,7 @@ final class LinkTest extends TestCase
      *           ["see https://e.org/u?email=max@example.org&x=1 ok"]
      *           ["see https://e.org/?u=http:///www.e.org ok"]
      *           ["see https://www.e.org/u?to=www.example.org ok"]
+     *           ["[see ftp://e.org/x](https://e.org/a)"]
      *           ["[see www.e.org or https://e.org or max@e.org](https://e.org/a)"]
      */
     public function testOsTicketAddsNoSecondLink(string $markdown): void

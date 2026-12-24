@@ -47,6 +47,7 @@ final class StoredHtmlTest extends TestCase
     {
         return [
             'tag in inline code' => ['Use `<b>` here', 'Use <b> here'],
+            'tags in capital letters' => ['Use `<B>` and `<SCRIPT>`', 'Use <B> and <SCRIPT>'],
             'script in a code block' => ["```\n<script>alert(1)</script>\n```", '<script>alert(1)</script>'],
             'comment and PHP tag' => ["```\n<!-- a --><?php b ?>\n```", '<!-- a --><?php b ?>'],
             'closing tag' => ['`</div>`', '</div>'],
@@ -127,11 +128,14 @@ final class StoredHtmlTest extends TestCase
     }
 
     /**
-     * osTicket links the first one itself and takes the others for text
+     * osTicket links the first one completely. The others are no addresses of their own, so the plugin adds no link.
      *
      * @testWith ["`https://e.org/?a=1&b=2`"]
      *           ["`a@www.e.org/?a=1&reg=2`"]
      *           ["`xwww.e.org/?a=1&reg=2`"]
+     *           ["`x.www.e.org/?a=1&reg=2`"]
+     *           ["`dev-www.e.org/?a=1&reg=2`"]
+     *           ["`ssh://www.e.org/?a=1&reg=2`"]
      *           ["`HTTPS://e.org/?a=1&reg=2`"]
      */
     public function testOtherAddressesGetNoLink(string $markdown): void
